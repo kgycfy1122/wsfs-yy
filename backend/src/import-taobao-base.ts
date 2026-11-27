@@ -34,7 +34,6 @@ if (!baseToken) throw new Error('LARK_BASE_TOKEN must be set in the repository r
 if (!/^[A-Za-z0-9_-]+$/.test(baseToken)) throw new Error('LARK_BASE_TOKEN contains unsupported characters.')
 
 const tableSpecs = [
-  { sourceId: 'tblkaJgUIVPt3YZW', sourceName: '运营表', targetName: '运营表' },
   { sourceId: 'tbl17R8ATN5fhLvf', sourceName: '淘宝运营数据', targetName: '淘宝运营数据表' },
 ] as const
 const pageSize = 200

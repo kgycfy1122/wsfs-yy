@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { database } from './db.js'
 import { redisClient } from './redis.js'
+import { notifyTaobaoSourceChanged } from './taobao-source-events.js'
+import { invalidateUploadDiagnoses } from './taobao-diagnosis-store.js'
 import { discardUploadedFile, isUploadKind, UploadValidationError, validateUploadName, type UploadKind, type UploadReceipt } from './uploads.js'
 
 const promotionFields = ['日期', '场景名字', '计划名字', '商品ID', '花费', '平均点击花费', '加购成本', '投入产出比', '加购率', '总购物车数', '直接购物车数', '点击率', '点击量', '点击转化率', '总成交笔数', '直接成交笔数', '总成交金额', '成交新客占比', '成交新客数', '成交人数', '展现量', '直接成交金额']
@@ -210,6 +212,7 @@ export async function undoUploadImport(id: string, owner: string) {
   await getUploadImport(id, owner)
   const connection = await database.getConnection()
   let receipt: UploadReceipt | undefined
+  let dataChanged = false
   try {
     await connection.beginTransaction()
     const [jobs] = await connection.execute<ImportRow[]>('SELECT * FROM upload_imports WHERE id = ? AND user_id = ? FOR UPDATE', [id, owner])
@@ -278,9 +281,12 @@ export async function undoUploadImport(id: string, owner: string) {
       }
       await connection.execute("UPDATE upload_imports SET status = 'reverted', reverted_rows = ?, protected_rows = ?, finished_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [removed, protectedRows, id])
       job.status = 'reverted'; job.reverted_rows = removed; job.protected_rows = protectedRows
+      dataChanged = removed > 0
+      if (dataChanged && job.kind === 'operations') await invalidateUploadDiagnoses(connection, id)
     }
     if (job.file_id) receipt = { id: job.file_id, kind: job.kind, originalName: job.original_name, size: 0, uploadedAt: '' }
     await connection.commit()
+    if (dataChanged) notifyTaobaoSourceChanged()
     if (receipt) await discardUploadedFile(receipt).catch((error: unknown) => console.error('Upload archive cleanup failed:', error instanceof Error ? error.message : 'Unknown error'))
     return publicImport(job)
   } catch (error) { await connection.rollback(); throw error } finally { connection.release() }

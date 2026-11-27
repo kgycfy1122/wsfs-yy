@@ -60,6 +60,12 @@ const router = createRouter({
       meta: { title: '数据管理' },
     },
     {
+      path: '/users',
+      name: 'users',
+      component: () => import('../views/UsersView.vue'),
+      meta: { title: '用户管理', group: '系统', requiresAdmin: true },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: SettingsView,
@@ -89,7 +95,10 @@ router.beforeEach(async (to) => {
 
   try {
     const user = await loadCurrentUser()
-    if (user) return true
+    if (user) {
+      if (to.meta.requiresAdmin && user.role !== 'admin' && user.role !== 'super_admin') return { name: 'overview' }
+      return true
+    }
     return { name: 'login', query: { redirect: to.fullPath } }
   } catch {
     return { name: 'login', query: { redirect: to.fullPath, auth: 'unavailable' } }

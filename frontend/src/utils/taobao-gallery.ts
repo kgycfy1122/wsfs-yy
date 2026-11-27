@@ -2,8 +2,10 @@ import type { HistoryState, LocationQuery } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, reactive, watch } from 'vue'
 import type { PromotionRange, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import { taobaoPromotionMetrics, taobaoPromotionRoi } from './taobao-metrics'
 import { matchesTaobaoPlan } from './taobao-plans'
 import { adjustmentText, spuStatusValue, taobaoSortOptions, withinRange } from './taobao-filters'
+import { matchesYesterdayAdjustment, yesterdayDiagnosisDate } from './taobao-diagnosis-date'
 
 export type TaobaoMetricTab = 'sales' | 'crowd' | 'keyword'
 
@@ -180,15 +182,15 @@ export function matchesTaobaoGalleryBase(product: TaobaoProduct, state: TaobaoGa
   if (query && !`${product.name} ${product.productNo ?? ''} ${product.id}`.toLocaleLowerCase().includes(query)) return false
   if (!includeRanges) return true
   const promotion = state.galleryMetricTab === 'sales'
-    ? product.sales[state.period].promotionCost : product.promotions[state.promotionRange][state.galleryMetricTab].spend
+    ? product.sales[state.period].promotionCost : taobaoPromotionMetrics(product, state)[state.galleryMetricTab].spend
   return withinRange(product.sales[state.period].revenue, state.minSales, state.maxSales)
     && withinRange(promotion, state.minPromotion, state.maxPromotion)
 }
 
-export function taobaoDimensionScope(products: TaobaoProduct[], state: TaobaoGalleryState) {
+export function taobaoDimensionScope(products: TaobaoProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
   return products.filter((product) => matchesTaobaoOverview(product, state)
     && matchesTaobaoGalleryBase(product, state, false)
-    && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesTaobaoAdjustment(product, state.galleryMetricTab, value))))
+    && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesYesterdayAdjustment(product, state.galleryMetricTab, value, diagnosisDate))))
 }
 
 function ratio(numerator: number | null, denominator: number | null) {
@@ -204,25 +206,26 @@ export function taobaoProductSortValue(product: TaobaoProduct, state: TaobaoGall
     if (state.sortBy === 'uvValue') return item.uv
     if (state.sortBy === 'refundRate') return item.refundRate
     if (state.sortBy === 'promotionCost') return item.promotionCost
-    if (state.sortBy === 'crowdSpend') return product.promotions[state.promotionRange].crowd.spend
-    if (state.sortBy === 'keywordSpend') return product.promotions[state.promotionRange].keyword.spend
+    if (state.sortBy === 'crowdSpend') return taobaoPromotionMetrics(product, state).crowd.spend
+    if (state.sortBy === 'keywordSpend') return taobaoPromotionMetrics(product, state).keyword.spend
     return item.revenue
   }
-  const metric = product.promotions[state.promotionRange][state.galleryMetricTab]
+  const metric = taobaoPromotionMetrics(product, state)[state.galleryMetricTab]
   if (state.sortBy === 'addToCartCost') return ratio(metric.spend, metric.carts)
-  if (state.sortBy === 'roi') return ratio(metric.revenue, metric.spend)
+  if (state.sortBy === 'roi') return taobaoPromotionRoi(metric)
   return metric.spend
 }
 
-export function filterTaobaoGalleryProducts(products: TaobaoProduct[], state: TaobaoGalleryState) {
+export function filterTaobaoGalleryProducts(products: TaobaoProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
   const rows = products.filter((product) => matchesTaobaoOverview(product, state)
     && matchesTaobaoDimensions(product, state) && matchesTaobaoGalleryBase(product, state)
-    && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesTaobaoAdjustment(product, state.galleryMetricTab, value))))
+    && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesYesterdayAdjustment(product, state.galleryMetricTab, value, diagnosisDate))))
   const direction = state.sortOrder === 'desc' ? -1 : 1
   return rows.sort((left, right) => {
     const a = taobaoProductSortValue(left, state)
     const b = taobaoProductSortValue(right, state)
-    const comparison = a === null ? b === null ? 0 : 1 : b === null ? -1 : a - b
-    return direction * comparison
+    if (a === null) return b === null ? 0 : 1
+    if (b === null) return -1
+    return direction * (a - b)
   })
 }

@@ -5,6 +5,7 @@ import { database } from '../db.js'
 interface UserRoleRow extends RowDataPacket {
   role: string
   is_active: number
+  session_version: number
 }
 
 export const requireAdmin: RequestHandler = async (request, response, next) => {
@@ -18,12 +19,12 @@ export const requireAdmin: RequestHandler = async (request, response, next) => {
 
   try {
     const [rows] = await database.execute<UserRoleRow[]>(
-      'SELECT role, is_active FROM users WHERE id = ? LIMIT 1',
+      'SELECT role, is_active, session_version FROM users WHERE id = ? LIMIT 1',
       [userId],
     )
     const user = rows[0]
 
-    if (!user || user.is_active !== 1) {
+    if (!user || user.is_active !== 1 || Number(user.session_version ?? 0) !== (request.session.userVersion ?? 0)) {
       response.status(401).json({
         error: { code: 'UNAUTHENTICATED', message: '请先登录。' },
       })

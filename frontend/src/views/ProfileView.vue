@@ -33,6 +33,11 @@ const roleLabel = computed(() => {
         <dt>账号角色</dt>
         <dd>{{ roleLabel }}</dd>
       </div>
+      <div class='profile-row'><dt>姓名</dt><dd>{{ currentUser?.displayName || '—' }}</dd></div>
+      <div class='profile-row'><dt>职位</dt><dd>{{ currentUser?.position || '—' }}</dd></div>
+      <div class='profile-row'><dt>部门</dt><dd>{{ currentUser?.department || '—' }}</dd></div>
+      <div class='profile-row'><dt>手机号</dt><dd>{{ currentUser?.phone || '—' }}</dd></div>
+      <div class='profile-row'><dt>邮箱</dt><dd>{{ currentUser?.email || '—' }}</dd></div>
     </dl>
   </section>
 </template>

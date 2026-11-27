@@ -2,33 +2,31 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { HistoryState } from 'vue-router'
-import type { PromotionRange, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import type { PromotionRange, PromotionWindow, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import { taobaoPromotionRoi } from '../utils/taobao-metrics'
 
 const props = defineProps<{
   product: TaobaoProduct
   period: SalesPeriod
   promotionRange: PromotionRange
+  promotionWindow?: PromotionWindow
   metricTab: 'sales' | 'crowd' | 'keyword'
   detailState?: HistoryState
 }>()
 
 const copiedText = ref('')
 const imageCandidates = computed(() => {
-  const productId = encodeURIComponent(props.product.id)
-  const localImage = `/product-images/${productId}/${productId}`
   return [...new Set([
     props.product.imageUrl,
-    `${localImage}.webp`,
-    `${localImage}.png`,
   ].filter((url): url is string => Boolean(url)))]
 })
 const imageSource = ref('')
 const imageLoadFailed = ref(false)
 const sales = computed(() => props.product.sales[props.period])
-const promotion = computed(() => props.product.promotions[props.promotionRange])
+const promotion = computed(() => props.promotionWindow ?? props.product.promotions[props.promotionRange])
 const channel = computed(() => props.metricTab === 'crowd' ? promotion.value.crowd : promotion.value.keyword)
 const channelName = computed(() => props.metricTab === 'crowd' ? '人群' : '关键词')
-const channelRoi = computed(() => channel.value.spend && channel.value.revenue !== null ? channel.value.revenue / channel.value.spend : null)
+const channelRoi = computed(() => taobaoPromotionRoi(channel.value))
 const channelAddCost = computed(() => channel.value.spend !== null && channel.value.carts ? channel.value.spend / channel.value.carts : null)
 const facts = computed(() => [
   { label: '上新日期', value: shortDate(props.product.arrivalDate) },
@@ -50,13 +48,13 @@ const salesCrowd = computed(() => [
   { label: '访客', value: compact(sales.value.visitors) },
   { label: '人群', value: compactMoney(promotion.value.crowd.spend) },
   { label: 'CPAC', value: money(divide(promotion.value.crowd.spend, promotion.value.crowd.carts)) },
-  { label: 'ROI', value: ratio(divide(promotion.value.crowd.revenue, promotion.value.crowd.spend)) },
+  { label: 'ROI', value: ratio(taobaoPromotionRoi(promotion.value.crowd)) },
 ])
 const salesKeyword = computed(() => [
   { label: '退款率', value: percent(sales.value.refundRate) },
   { label: '关键词', value: compactMoney(promotion.value.keyword.spend) },
   { label: 'CPAC', value: money(divide(promotion.value.keyword.spend, promotion.value.keyword.carts)) },
-  { label: 'ROI', value: ratio(divide(promotion.value.keyword.revenue, promotion.value.keyword.spend)) },
+  { label: 'ROI', value: ratio(taobaoPromotionRoi(promotion.value.keyword)) },
 ])
 const meta = computed(() => [
   { label: '货号', value: props.product.productNo || '—' },

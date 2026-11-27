@@ -1,4 +1,5 @@
 import { database } from './db.js'
+import { notifyTaobaoSourceChanged } from './taobao-source-events.js'
 import { UploadValidationError } from './uploads.js'
 import { readSpreadsheetTable } from './spreadsheet-import.js'
 import { writeImportBatches, type ImportProgress } from './import-batches.js'
@@ -38,7 +39,58 @@ function productIdValue(value: unknown): string {
   return id
 }
 
-function categoryValues(value: unknown): Pick<ProductImageRow, 'arrivalDate' | 'productCategory'> {
+const normalizeCategory = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '')
+const categoryMappingPairs: ReadonlyArray<readonly [string, string]> = [
+  ['背心/吊带', '背心吊带'], ['马甲', '马夹'],
+  ['针织开衫', '毛针织衫'], ['针织上衣', '毛针织衫'],
+  ['连衣裙', '连衣裙'], ['T恤', 'T恤'], ['卫衣', '卫衣/绒衫'],
+  ['毛衣', '毛衣'], ['套装', '时尚套装'], ['半身裙', '半身裙'],
+  ['休闲裤', '休闲裤'], ['牛仔裤', '牛仔裤'], ['短外套', '短外套'],
+  ['雪纺衫', '蕾丝衫/雪纺衫'], ['披肩', '围巾/丝巾/披肩'],
+  ['西装外套', '西装'], ['西装', '西装'], ['风衣', '风衣'], ['皮衣', '皮衣'],
+  ['衬衫', '衬衫'], ['皮草', '皮草'], ['环保皮草', '皮草'],
+  ['羽绒服', '羽绒服'], ['棉衣', '棉衣/棉服'],
+]
+const categoryMappings = new Map(categoryMappingPairs.map(([source, target]) => [normalizeCategory(source), normalizeCategory(target)]))
+const categoryAliases = [
+  ['毛针织衫', '毛衣', '针织衫'], ['棉衣', '棉服', '棉袄', '棉衣棉服'],
+  ['马甲', '马夹', '背心马甲', '背心马夹'], ['背心吊带', '吊带背心', '背心', '吊带'],
+  ['卫衣绒衫', '卫衣', '绒衫'], ['蕾丝衫雪纺衫', '蕾丝衫', '雪纺衫'],
+  ['t恤', 't恤衫'], ['半身裙', '短裙', '中长裙'],
+].map((group) => new Set(group.map(normalizeCategory)))
+
+function categoryScore(category: string, target: string): number {
+  const name = normalizeCategory(category)
+  if (!name || !target) return 0
+  if (name === target) return 100
+  if (categoryMappings.get(name) === target) return 95
+  if (categoryAliases.some((group) => group.has(name) && group.has(target))) return 90
+  const shorter = name.length <= target.length ? name : target
+  const longer = name.length > target.length ? name : target
+  if (shorter.length >= 2 && longer.includes(shorter)) return 60 + shorter.length / longer.length
+  const pairs = (text: string) => new Set(Array.from({ length: text.length - 1 }, (_, i) => text.slice(i, i + 2)))
+  const left = pairs(name), right = pairs(target)
+  const shared = [...left].filter((pair) => right.has(pair)).length
+  return shared ? 40 * (2 * shared) / (left.size + right.size) : 0
+}
+
+function selectProductCategory(categories: string[], taobaoCategory: string | null): string | null {
+  if (categories.length <= 1) return categories[0] || null
+  if (!taobaoCategory) throw new UploadValidationError('宝贝分类中存在多个产品类目，但淘宝类目为空，无法匹配。')
+  const target = normalizeCategory(taobaoCategory)
+  const ranked = categories.map((category) => ({ category, score: categoryScore(category, target) }))
+    .sort((left, right) => right.score - left.score)
+  const best = ranked[0]!
+  if (best.score === 0 || best.score === ranked[1]!.score) {
+    const mapped = categoryMappingPairs.filter(([, category]) => normalizeCategory(category) === target)
+      .map(([category]) => category)
+    return mapped.find((category) => normalizeCategory(category) === target)
+      ?? (mapped.length === 1 ? mapped[0]! : taobaoCategory)
+  }
+  return best.category
+}
+
+function categoryValues(value: unknown, taobaoCategory: string | null): Pick<ProductImageRow, 'arrivalDate' | 'productCategory'> {
   const original = textValue(value)
   const dates = new Set<string>()
   const replaceDate = (_match: string, yearText: string, monthText: string, dayText: string) => {
@@ -66,8 +118,7 @@ function categoryValues(value: unknown): Pick<ProductImageRow, 'arrivalDate' | '
   const categories = [...new Set(remainder.split(/[;；,，|｜\r\n]+/)
     .map((part) => part.replace(/^[\s:：>＞/\\]+|[\s:：>＞/\\]+$/g, ''))
     .filter((part) => part && !/^[()（）[\]【】\s]*$/.test(part)))]
-  if (categories.length > 1) throw new UploadValidationError('宝贝分类中存在多个产品类目，请仅保留日期和一个产品类目。')
-  return { arrivalDate: [...dates][0] ?? null, productCategory: categories[0] || null }
+  return { arrivalDate: [...dates][0] ?? null, productCategory: selectProductCategory(categories, taobaoCategory) }
 }
 
 function taobaoCategoryValue(value: unknown): string | null {
@@ -116,9 +167,10 @@ export function parseProductImageFile(content: Buffer, filename: string): Parsed
   let index = 0
   for (const { values, location } of source.rows) {
     try {
+      const taobaoCategory = taobaoCategoryValue(values[2])
       const row: ProductImageRow = {
-        productId: productIdValue(values[0]), ...categoryValues(values[1]),
-        taobaoCategory: taobaoCategoryValue(values[2]), price: priceValue(values[3]),
+        productId: productIdValue(values[0]), ...categoryValues(values[1], taobaoCategory),
+        taobaoCategory, price: priceValue(values[3]),
         season: seasonValue(values[4]), image: textValue(values[5]) || null,
       }
       if ((row.productCategory?.length ?? 0) > 255 || (row.taobaoCategory?.length ?? 0) > 255) {
@@ -168,6 +220,7 @@ export async function importProductImages(parsed: ParsedProductImages, onProgres
   } finally {
     connection.release()
   }
+  if (uploadedRows + updatedRows > 0) notifyTaobaoSourceChanged()
   const reviewRows = parsed.duplicates?.reduce((sum, group) => sum + group.candidates.length, 0) ?? 0
   return { table: '商品主图表' as const, rows: processed, readRows: processed + duplicateRows + reviewRows + parsed.skippedRows, uploadedRows, updatedRows, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
 }

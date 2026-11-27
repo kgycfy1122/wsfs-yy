@@ -5,6 +5,11 @@ export interface AuthUser {
   id: string
   username: string
   role: string
+  displayName?: string | null
+  position?: string | null
+  department?: string | null
+  phone?: string | null
+  email?: string | null
 }
 
 interface AuthResponse {

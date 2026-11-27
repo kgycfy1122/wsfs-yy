@@ -42,12 +42,9 @@ npm --prefix backend run import:taobao-selected -- "C:\path\taobao_operation_dat
 
 前端通过 Vite 将 `/api` 转发至 `.env` 中的 `API_PORT`。本机 MySQL80 与 Memurai 已运行时可直接使用；Compose 服务会占用相同端口，不要与本机服务同时启动。
 
-商品图片按商品 ID 匹配 `运营表.商品ID`。图片导入器会将本地图片复制到 `frontend/public/product-images/`，并将站内相对图片链接写入 `运营表.图片`；可先用 `--dry-run` 查看匹配数量：
+`运营表` 已改名为 `运营汇总表`，以 `商品ID` 为唯一主键。已清空旧资料，并仅从运营主表去重重新导入商品 ID；后续运营主表导入的新商品 ID 在同一数据库事务中自动补建。主图表、推广表独有 ID 不登记。随后按用户要求新增计划、钱袋、调整、诊断和诊断日共12列；用户指定的飞书十字段初始值已按商品 ID 导入，两个钱袋字段未在本次导入中修改。旧飞书全表替换导入器不再覆盖此表。具体规则见 [运营汇总表](docs/运营汇总表.md)。
 
-```powershell
-npm --prefix backend run import:taobao-images -- "C:\path\运营表图片目录" --dry-run
-npm --prefix backend run import:taobao-images -- "C:\path\运营表图片目录"
-```
+商品主图资料通过系统设置中的“商品主图表上传”导入 `商品主图表`。旧 `import:taobao-images` 本地目录导入命令已停用，避免向汇总表已删除的图片字段写入。
 
 其他装有 Docker 的环境可在仓库根目录运行 `docker compose up -d`，以启动 MySQL 8.4 和 Redis 7.4。Compose 服务分别映射到 `127.0.0.1:${DB_PORT}` 与 `127.0.0.1:${REDIS_PORT}`，数据保存在 Docker 命名卷中。Compose 与本机 Windows 服务占用相同端口，不能同时启动对应服务。
 

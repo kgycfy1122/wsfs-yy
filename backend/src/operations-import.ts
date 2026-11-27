@@ -1,4 +1,6 @@
 import { database } from './db.js'
+import { notifyOperationsImported, notifyTaobaoSourceChanged } from './taobao-source-events.js'
+import { enqueueOperationsDiagnosis } from './taobao-diagnosis-store.js'
 import { dateValue, decimalValue, countValue, isExcelPercentage } from './promotion-import.js'
 import { readSpreadsheetTable } from './spreadsheet-import.js'
 import { UploadValidationError } from './uploads.js'
@@ -46,8 +48,10 @@ function textColumn(value: unknown, field: string, max: number): string | null {
 export function parseOperationsFile(content: Buffer, filename: string): ParsedOperations {
   const source = readSpreadsheetTable(content, filename, operationsHeaders)
   const records = new ImportRows<OperationsRow>('keep-identical')
+  let skippedRows = source.skippedRows
   let index = 0
   for (const { values, numberFormats, location } of source.rows) {
+    if (!text(values[3]) || text(values[3]) === '-') { skippedRows++; continue }
     try {
       const row = operationsHeaders.map((field, column): string | null => {
         const value = values[column]
@@ -79,7 +83,7 @@ export function parseOperationsFile(content: Buffer, filename: string): ParsedOp
       throw error
     }
   }
-  return { ...records.result(), skippedRows: source.skippedRows }
+  return { ...records.result(), skippedRows }
 }
 
 export async function importOperations(parsed: ParsedOperations, onProgress?: (progress: ImportProgress) => void, control?: UploadImportControl) {
@@ -91,7 +95,7 @@ export async function importOperations(parsed: ParsedOperations, onProgress?: (p
   try {
     await connection.beginTransaction()
     batches = await writeImportBatches(parsed.rows, async (rows) => {
-      const before = control ? await operationSnapshots(connection, rows) : undefined
+      const before = await operationSnapshots(connection, rows)
       await connection.query(sql, [rows])
       if (control && before) await auditOperations(connection, control, rows, before)
       const after = await operationSnapshots(connection, rows)
@@ -107,10 +111,12 @@ export async function importOperations(parsed: ParsedOperations, onProgress?: (p
     }, onProgress, control?.shouldStop)
     stopped = control ? await control.shouldStop() : false
     if (control) await control.finish(connection, processed, parsed.rows.length, stopped)
+    if (uploadedRows + updatedRows > 0) await enqueueOperationsDiagnosis(connection, control?.id)
     await connection.commit()
   } catch (error) {
     await connection.rollback()
     throw error
   } finally { connection.release() }
+  if (uploadedRows + updatedRows > 0) { notifyTaobaoSourceChanged(); notifyOperationsImported() }
   return { table: '运营主表' as const, rows: processed, readRows: processed + duplicateRows + parsed.skippedRows, uploadedRows, updatedRows, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
 }

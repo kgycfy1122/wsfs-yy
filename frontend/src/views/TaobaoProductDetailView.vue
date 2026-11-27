@@ -8,8 +8,10 @@ import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
 import { getTaobaoDashboard, getTaobaoProduct, type PromotionRange, type SalesPeriod, type TaobaoProduct } from '../api/taobao'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
+import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
+import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
 import { taobaoPlanFilterOptions as planFilterOptions } from '../utils/taobao-plans'
-import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentText, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
+import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
 
 import {
   useTaobaoGalleryState, createTaobaoGalleryState, filterTaobaoGalleryProducts,
@@ -20,6 +22,7 @@ type DetailTab = 'detail' | 'backend' | 'crowd' | 'keyword'
 const route = useRoute()
 const router = useRouter()
 const { state: galleryState, navigationState: galleryNavigationState } = useTaobaoGalleryState()
+const yesterdayDiagnosis = useYesterdayDiagnosisDate()
 const {
   galleryMetricTab: metricView, period: salesPeriod, promotionRange, selectedCategories, season, seasonYear,
   level: levelFilter, arrivalDate, arrivalFrom, arrivalTo, adPlanFilter: planFilter, sortBy, sortOrder,
@@ -81,7 +84,7 @@ const sortOptions = computed(() => taobaoSortOptions(metricView.value))
 
 const baseProducts = computed(() => products.value.filter((item) => matchesTaobaoOverview(item, galleryState)
   && matchesTaobaoGalleryBase(item, galleryState, false)))
-const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState))
+const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState, yesterdayDiagnosis.value))
 const galleryBaseProducts = computed(() => baseProducts.value.filter((item) => {
   const filters = dimensionFilters.value
   if (filters.spuStatuses.length && !filters.spuStatuses.includes(spuStatusValue(item.spuOperationStatus))) return false
@@ -89,7 +92,7 @@ const galleryBaseProducts = computed(() => baseProducts.value.filter((item) => {
   const diagnosis = filters.diagnosisTab === 'keyword' ? item.keywordAdjustment : item.crowdAdjustment
   if (filters.diagnosisStatuses.length && !filters.diagnosisStatuses.some((status) => adjustmentMatchesStatus(diagnosis, status))) return false
   if (!withinRange(item.sales[salesPeriod.value].revenue, filters.minSales, filters.maxSales)) return false
-  const promotion = metricView.value === 'sales' ? item.sales[salesPeriod.value].promotionCost : item.promotions[promotionRange.value][metricView.value].spend
+  const promotion = metricView.value === 'sales' ? item.sales[salesPeriod.value].promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend
   return withinRange(promotion, filters.minPromotion, filters.maxPromotion)
 }))
 const adjustmentCounts = computed(() => Object.fromEntries(adjustmentOptions.map((option) => [
@@ -111,8 +114,8 @@ const salesDimensionFilterCount = computed(() => {
 const dimensionPromotionLabel = computed(() => metricView.value === 'sales' ? '推广花费' : metricView.value === 'crowd' ? '人群花费' : '关键词花费')
 const salesRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((item) => item.sales[salesPeriod.value].revenue)))
 const promotionRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((item) => metricView.value === 'sales'
-  ? item.sales[salesPeriod.value].promotionCost : item.promotions[promotionRange.value][metricView.value].spend)))
-const filteredProducts = computed(() => filterTaobaoGalleryProducts(products.value, galleryState))
+  ? item.sales[salesPeriod.value].promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend)))
+const filteredProducts = computed(() => filterTaobaoGalleryProducts(products.value, galleryState, yesterdayDiagnosis.value))
 
 const activePageUrl = computed(() => {
   if (!product.value) return ''
@@ -149,8 +152,7 @@ function safeExternalUrl(value: string | null) {
 
 
 function matchesPromotionAdjustment(item: TaobaoProduct, value: string) {
-  const adjustment = metricView.value === 'keyword' ? item.keywordAdjustment : item.crowdAdjustment
-  return Boolean(adjustment?.includes(adjustmentText(value)))
+  return matchesYesterdayAdjustment(item, metricView.value, value, yesterdayDiagnosis.value)
 }
 
 function diagnosisMark(item: TaobaoProduct, channel: 'crowd' | 'keyword') {

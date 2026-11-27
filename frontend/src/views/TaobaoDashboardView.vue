@@ -1,6 +1,7 @@
 <script setup lang='ts'>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
 import type { CSSProperties } from 'vue'
+import { RefreshCw } from '@lucide/vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
 import AppDateRange from '../components/AppDateRange.vue'
 import AppMultiSelect from '../components/AppMultiSelect.vue'
@@ -8,9 +9,11 @@ import AppSelect from '../components/AppSelect.vue'
 import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoProductCard from '../components/TaobaoProductCard.vue'
 import TaobaoTrendChart, { type TaobaoTrendPoint } from '../components/TaobaoTrendChart.vue'
-import { getTaobaoDashboard, type PromotionRange, type SalesPeriod, type TaobaoProduct } from '../api/taobao'
+import { getTaobaoDashboard, refreshTaobaoDashboard, type TaobaoDashboardResponse, type PromotionRange, type SalesPeriod, type TaobaoProduct } from '../api/taobao'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
-import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentText, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
+import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
+import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
+import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
 import { taobaoPlanFilterOptions as adPlanFilterOptions, matchesTaobaoPlan as matchesPlan } from '../utils/taobao-plans'
 import {
   useTaobaoGalleryState, filterTaobaoGalleryProducts, taobaoDimensionScope,
@@ -21,6 +24,7 @@ type DashboardView = 'sales' | 'promotion'
 type GalleryMetricTab = 'sales' | 'crowd' | 'keyword'
 
 const { state: galleryState, navigationState: galleryNavigationState } = useTaobaoGalleryState()
+const yesterdayDiagnosis = useYesterdayDiagnosisDate()
 const {
   view, galleryMetricTab, period, promotionRange, selectedCategories, season, seasonYear, level,
   arrivalDate, arrivalFrom, arrivalTo, planFilter, adPlanFilter, adAdjustments, cooperations,
@@ -38,6 +42,8 @@ const truncated = ref(false)
 const refreshedAt = ref<string | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
+const refreshing = ref(false)
+const refreshError = ref('')
 const gallerySentinel = ref<HTMLElement | null>(null)
 const quickFiltersRef = ref<HTMLElement | null>(null)
 const quickFiltersPinnedRef = ref<HTMLElement | null>(null)
@@ -118,7 +124,7 @@ const overviewProducts = computed(() => overviewFilterProducts.value.filter((pro
   return true
 }))
 
-const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState))
+const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState, yesterdayDiagnosis.value))
 const cooperationCounts = computed(() => Object.fromEntries(cooperationOptions.map((option) => [
   option.value,
   dimensionScopeProducts.value.filter((product) => (product.cooperationLevel?.trim() || '__none__') === option.value).length,
@@ -134,7 +140,7 @@ const dimensionPromotionLabel = computed(() => galleryMetricTab.value === 'sales
   ? '推广花费' : galleryMetricTab.value === 'crowd' ? '人群花费' : '关键词花费')
 const salesRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((product) => product.sales[period.value].revenue)))
 const promotionRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((product) => galleryMetricTab.value === 'sales'
-  ? product.sales[period.value].promotionCost : product.promotions[promotionRange.value][galleryMetricTab.value].spend)))
+  ? product.sales[period.value].promotionCost : taobaoPromotionMetrics(product, galleryState)[galleryMetricTab.value].spend)))
 
 const galleryBaseProducts = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
@@ -145,7 +151,7 @@ const galleryBaseProducts = computed(() => {
     const salesValue = product.sales[period.value].revenue
     const promotionValue = galleryMetricTab.value === 'sales'
       ? product.sales[period.value].promotionCost
-      : product.promotions[promotionRange.value][galleryMetricTab.value].spend
+      : taobaoPromotionMetrics(product, galleryState)[galleryMetricTab.value].spend
     if (!withinRange(salesValue, minSales.value, maxSales.value)) return false
     if (!withinRange(promotionValue, minPromotion.value, maxPromotion.value)) return false
     return true
@@ -155,7 +161,7 @@ const adjustmentCounts = computed(() => Object.fromEntries(adjustmentOptions.map
   option.value,
   galleryBaseProducts.value.filter((product) => matchesPromotionAdjustment(product, option.value)).length,
 ])))
-const filteredProducts = computed(() => filterTaobaoGalleryProducts(products.value, galleryState))
+const filteredProducts = computed(() => filterTaobaoGalleryProducts(products.value, galleryState, yesterdayDiagnosis.value))
 const visibleProducts = computed(() => filteredProducts.value.slice(0, pageSize.value))
 const sellingCount = computed(() => uniqueProductIds(products.value.filter((product) => (product.sales.d7.revenue ?? 0) > 0)).length)
 
@@ -168,12 +174,13 @@ const summaryMetrics = computed(() => {
       const quantity = sum(metrics.map((item) => item.quantity))
       const promotionCost = sum(metrics.map((item) => item.promotionCost))
       const promotionRevenue = sum(metrics.map((item) => item.promotionRevenue))
+      const promotionTotalRevenue = sum(metrics.map((item) => item.promotionTotalRevenue ?? null))
       return [
         { label: '销售额', value: compactMoney(sales), detail: `${periodLabel.value}销售额合计` },
         { label: '支付件数', value: compactCount(quantity), detail: `${periodLabel.value}支付件数合计` },
         { label: '推广花费', value: compactMoney(promotionCost), detail: `${periodLabel.value}推广花费合计` },
         { label: '推广直接成交', value: compactMoney(promotionRevenue), detail: '推广直接成交金额合计' },
-        { label: '推广直接ROI', value: decimal(ratioOf(promotionRevenue, promotionCost), 2), detail: '推广直接成交金额 / 推广花费' },
+        { label: '推广ROI', value: decimal(ratioOf(promotionTotalRevenue, promotionCost), 2), detail: '推广总成交金额 / 推广花费' },
         { label: '件单价', value: money(ratioOf(sales, quantity)), detail: '销售额 / 支付件数' },
       ]
     }
@@ -196,14 +203,14 @@ const summaryMetrics = computed(() => {
   const crowd = promotionTotals(rows, 'crowd', promotionRange.value)
   const keywordTotals = promotionTotals(rows, 'keyword', promotionRange.value)
   return [
-    { label: '人群花费', value: compactMoney(crowd.spend), detail: `${promotionRangeLabel.value}人群推广总花费` },
-    { label: '人群加购成本', value: money(ratioOf(crowd.spend, crowd.carts)), detail: '花费 / 加购数' },
-    { label: '人群CPC', value: money(ratioOf(crowd.spend, crowd.clicks)), detail: '花费 / 点击量' },
-    { label: '人群ROI', value: decimal(ratioOf(crowd.revenue, crowd.spend), 2), detail: '成交金额 / 花费' },
-    { label: '关键词花费', value: compactMoney(keywordTotals.spend), detail: `${promotionRangeLabel.value}关键词推广总花费` },
-    { label: '关键词加购成本', value: money(ratioOf(keywordTotals.spend, keywordTotals.carts)), detail: '花费 / 加购数' },
-    { label: '关键词CPC', value: money(ratioOf(keywordTotals.spend, keywordTotals.clicks)), detail: '花费 / 点击量' },
-    { label: '关键词ROI', value: decimal(ratioOf(keywordTotals.revenue, keywordTotals.spend), 2), detail: '成交金额 / 花费' },
+    { label: '人群花费', value: compactMoney(crowd.spend, 1), detail: `${promotionRangeLabel.value}人群推广总花费` },
+    { label: '人群加购成本', value: money(ratioOf(crowd.spend, crowd.carts), 1), detail: '花费 / 加购数' },
+    { label: '人群CPC', value: money(ratioOf(crowd.spend, crowd.clicks), 1), detail: '花费 / 点击量' },
+    { label: '人群ROI', value: decimal(ratioOf(crowd.totalRevenue, crowd.spend), 1), detail: '推广总成交金额 / 推广花费' },
+    { label: '关键词花费', value: compactMoney(keywordTotals.spend, 1), detail: `${promotionRangeLabel.value}关键词推广总花费` },
+    { label: '关键词加购成本', value: money(ratioOf(keywordTotals.spend, keywordTotals.carts), 1), detail: '花费 / 加购数' },
+    { label: '关键词CPC', value: money(ratioOf(keywordTotals.spend, keywordTotals.clicks), 1), detail: '花费 / 点击量' },
+    { label: '关键词ROI', value: decimal(ratioOf(keywordTotals.totalRevenue, keywordTotals.spend), 1), detail: '推广总成交金额 / 推广花费' },
   ]
 })
 
@@ -244,8 +251,8 @@ const promotionPlanPoints = computed(() => {
       key,
       label: `${channel === 'crowd' ? '人群' : '关键词'}${kind}`,
       primary: totals.spend ?? 0,
-      secondary: totals.revenue ?? 0,
-      roi: ratioOf(totals.revenue, totals.spend) ?? 0,
+      secondary: totals.totalRevenue ?? 0,
+      roi: ratioOf(totals.totalRevenue, totals.spend) ?? 0,
       addCost: ratioOf(totals.spend, totals.carts) ?? 0,
     }
   }).filter((point) => point.primary > 0 || point.secondary > 0)
@@ -256,7 +263,7 @@ const promotionSeasonPoints = computed(() => seasonChartPoints.value.map((point)
   const crowd = promotionTotals(rows, 'crowd', promotionRange.value)
   const keywordTotals = promotionTotals(rows, 'keyword', promotionRange.value)
   seasonPoint.primary = (crowd.spend ?? 0) + (keywordTotals.spend ?? 0)
-  seasonPoint.secondary = (crowd.revenue ?? 0) + (keywordTotals.revenue ?? 0)
+  seasonPoint.secondary = (crowd.totalRevenue ?? 0) + (keywordTotals.totalRevenue ?? 0)
   seasonPoint.roi = ratioOf(seasonPoint.secondary, seasonPoint.primary) ?? 0
   seasonPoint.addCost = ratioOf(seasonPoint.primary, (crowd.carts ?? 0) + (keywordTotals.carts ?? 0)) ?? 0
   return seasonPoint
@@ -272,7 +279,7 @@ const chartPages = computed(() => view.value === 'sales'
       { label: '推广季节表', firstTitle: '推广季节', firstPoints: promotionSeasonPoints.value },
     ])
 const currentChartPage = computed(() => chartPages.value[chartPage.value] ?? chartPages.value[0])
-const chartPrimaryHint = computed(() => view.value === 'sales' ? '销售额 / 推广花费 / 投入产出比' : '推广花费 / 成交金额 / 加购成本 / ROI')
+const chartPrimaryHint = computed(() => view.value === 'sales' ? '销售额 / 推广花费 / 投入产出比' : '推广花费 / 总成交金额 / 加购成本 / ROI')
 const categoryChartSelected = computed(() => selectedCategories.value.length === 1 ? selectedCategories.value[0] : '')
 const footerCount = computed(() => `${compactCount(sellingCount.value)} / ${compactCount(totalCount.value)} 款在售`)
 
@@ -294,28 +301,27 @@ function sum(values: Array<number | null>) {
 function ratioOf(numerator: number | null, denominator: number | null) {
   return numerator !== null && denominator !== null && denominator > 0 ? numerator / denominator : null
 }
-function compactMoney(value: number | null) {
+function compactMoney(value: number | null, digits = 0) {
   if (value === null) return '—'
   if (Math.abs(value) >= 100_000_000) return `${(value / 100_000_000).toFixed(1)}亿`
   if (Math.abs(value) >= 10_000) return `${(value / 10_000).toFixed(1)}W`
-  return value.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+  return value.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 function compactCount(value: number | null) { return compactMoney(value) }
-function money(value: number | null) { return value === null ? '—' : `¥${compactMoney(value)}` }
+function money(value: number | null, digits = 0) { return value === null ? '—' : `¥${compactMoney(value, digits)}` }
 function decimal(value: number | null, digits = 2) { return value === null ? '—' : value.toFixed(digits) }
 function percent(value: number | null, digits = 1) { return value === null ? '—' : `${(value * 100).toFixed(digits)}%` }
 function dateValue(value: string | null) { return value?.slice(0, 10) ?? '' }
 function yearOf(value: string | null) { return dateValue(value).slice(0, 4) }
 function seasonName(value: string | null) { return value?.match(/[春夏秋冬]/)?.[0] ?? '' }
 function matchesPromotionAdjustment(product: TaobaoProduct, value: string) {
-  const adjustment = galleryMetricTab.value === 'keyword' ? product.keywordAdjustment : product.crowdAdjustment
-  return Boolean(adjustment?.includes(adjustmentText(value)))
+  return matchesYesterdayAdjustment(product, galleryMetricTab.value, value, yesterdayDiagnosis.value)
 }
 function promotionTotals(rows: TaobaoProduct[], channel: 'crowd' | 'keyword', range: PromotionRange) {
   const items = uniqueProductIds(rows).map((product) => product.promotions[range][channel])
   return {
     spend: sum(items.map((item) => item.spend)),
-    revenue: sum(items.map((item) => item.revenue)),
+    totalRevenue: sum(items.map((item) => item.totalRevenue ?? null)),
     carts: sum(items.map((item) => item.carts)),
     clicks: sum(items.map((item) => item.clicks)),
   }
@@ -324,7 +330,7 @@ function addSalesToPoint(point: TaobaoTrendPoint, product: TaobaoProduct) {
   point.primary += product.sales[period.value].revenue ?? 0
   point.secondary += product.sales[period.value].promotionCost ?? 0
 }
-function finishPoint(point: TaobaoTrendPoint) {
+function finishPoint(point: TaobaoTrendPoint): TaobaoTrendPoint {
   return { ...point, roi: point.secondary > 0 ? point.primary / point.secondary : 0 }
 }
 function aggregateSales(rows: TaobaoProduct[], labelOf: (product: TaobaoProduct) => string) {
@@ -478,16 +484,35 @@ watch(quickFiltersPinnedRef, (element, previous) => {
   }
 })
 
+function applyDashboard(data: TaobaoDashboardResponse) {
+  products.value = data.products
+  totalCount.value = data.totalCount
+  linkedCount.value = data.linkedCount
+  truncated.value = data.truncated
+  refreshedAt.value = data.refreshedAt
+}
+
+async function refreshDashboard() {
+  if (loading.value || refreshing.value) return
+  refreshing.value = true
+  refreshError.value = ''
+  try {
+    const data = await refreshTaobaoDashboard()
+    applyDashboard(data)
+    errorMessage.value = ''
+  } catch (error) {
+    refreshError.value = `刷新失败，已保留当前数据。${error instanceof Error ? error.message : '请重试。'}`
+  } finally {
+    refreshing.value = false
+  }
+}
+
 async function loadDashboard() {
   loading.value = true
   errorMessage.value = ''
   try {
     const data = await getTaobaoDashboard()
-    products.value = data.products
-    totalCount.value = data.totalCount
-    linkedCount.value = data.linkedCount
-    truncated.value = data.truncated
-    refreshedAt.value = data.refreshedAt
+    applyDashboard(data)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '淘宝经营数据加载失败。'
   } finally {
@@ -527,7 +552,11 @@ onBeforeUnmount(() => {
             <button type='button' role='tab' :aria-selected='view === "promotion"' :class='{ active: view === "promotion" }' @click='switchView("promotion")'>推广</button>
           </div>
         </div>
+        <button type='button' class='dashboard-refresh' aria-label='刷新运营数据' :title='refreshing ? "正在重新计算" : "重新计算并刷新数据"' :aria-busy='refreshing' :disabled='loading || refreshing' @click='refreshDashboard'>
+          <RefreshCw :size='16' :class='{ spinning: refreshing }' aria-hidden='true' />
+        </button>
       </header>
+      <p v-if='refreshError' class='refresh-error' role='alert'>{{ refreshError }} <button type='button' :disabled='refreshing' @click='refreshDashboard'>重试</button></p>
 
       <div ref='quickFiltersRef' class='quick-filters' aria-label='看板筛选'>
         <AppMultiSelect v-model='selectedCategories' :options='categoryOptions' :label='categoryFilterLabel' aria-label='按类目筛选' />
@@ -659,7 +688,7 @@ onBeforeUnmount(() => {
       <div v-if='errorMessage' class='gallery-state' role='alert'>商品列表暂不可用</div>
       <div v-else-if='loading' class='gallery-state' role='status'>正在读取商品…</div>
       <div v-else-if='filteredProducts.length' class='product-grid'>
-          <TaobaoProductCard v-for='product in visibleProducts' :key='product.recordId' :product='product' :period='period' :promotion-range='promotionRange' :metric-tab='galleryMetricTab' :detail-state='galleryNavigationState' />
+          <TaobaoProductCard v-for='product in visibleProducts' :key='product.recordId' :product='product' :period='period' :promotion-range='promotionRange' :promotion-window='taobaoPromotionMetrics(product, galleryState)' :metric-tab='galleryMetricTab' :detail-state='galleryNavigationState' />
       </div>
       <div v-else class='gallery-state'>没有符合当前筛选条件的商品</div>
       <div v-if='visibleProducts.length < filteredProducts.length' ref='gallerySentinel' class='gallery-sentinel' role='status'>继续下滑加载更多</div>
@@ -672,6 +701,15 @@ onBeforeUnmount(() => {
 .taobao-page { display: grid; gap: 20px; min-width: 0; padding-bottom: 24px; }
 .dashboard-panel { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--divider-subtle); border-radius: 16px; box-shadow: 0 8px 24px rgb(20 21 25 / 4%); }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; }
+.dashboard-refresh { display: inline-flex; flex: 0 0 32px; width: 32px; height: 32px; align-items: center; justify-content: center; padding: 0; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; }
+.dashboard-refresh:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); }
+.dashboard-refresh:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.dashboard-refresh:disabled { cursor: wait; opacity: .6; }
+.dashboard-refresh .spinning { animation: dashboard-refresh-spin 1s linear infinite; }
+.refresh-error { margin: 0; padding: 0 20px 12px; color: var(--error); font-size: 12px; overflow-wrap: anywhere; }
+.refresh-error button { padding: 3px 6px; color: inherit; background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
+@keyframes dashboard-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dashboard-refresh .spinning { animation: none; } }
 .dashboard-title-row { display: flex; min-width: 0; align-items: center; gap: 14px; }
 .dashboard-title-row h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35; }
 .dashboard-view-tabs, .cycle-tabs, .gallery-tabs { display: inline-flex; align-items: center; gap: 3px; padding: 3px; background: var(--surface-alt); border-radius: 999px; }
@@ -736,6 +774,6 @@ onBeforeUnmount(() => {
 .gallery-sentinel { min-height: 28px; display: grid; place-items: center; color: var(--on-surface-subtle); font-size: 10px; }
 .truncated-note { margin: 10px 0 0; color: var(--on-surface-subtle); font-size: 10px; text-align: center; }
 @media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .kpi-grid--new-period { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi-item:nth-child(5) { border-left: 0; border-top: 1px solid var(--divider-subtle); } .kpi-item:nth-child(n + 6) { border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(4) { border-left: 0; border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(n + 4) { border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(5) { border-left: 1px solid var(--divider-subtle); } }
-@media (max-width: 760px) { .dashboard-heading { align-items: flex-start; flex-direction: column; } .trend-grid { grid-template-columns: minmax(0, 1fr); } .gallery-search { width: 100%; margin-left: 0; } .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); } }
+@media (max-width: 760px) { .dashboard-heading { gap: 8px; } .trend-grid { grid-template-columns: minmax(0, 1fr); } .gallery-search { width: 100%; margin-left: 0; } .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); } }
 @media (max-width: 520px) { .taobao-page { gap: 14px; } .dashboard-panel { border-radius: 12px; } .dashboard-heading { padding: 14px 12px 10px; } .dashboard-title-row { width: 100%; justify-content: space-between; } .cycle-tabs { max-width: 100%; } .dashboard-view-tabs button, .cycle-tabs button { padding: 0 8px; font-size: 10px; } .quick-filters { gap: 6px; padding: 9px 10px; } .quick-filters :deep(.app-select__trigger) { min-height: 28px; padding-inline: 8px; font-size: 10px; } .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi-item { min-height: 78px; padding: 10px; } .kpi-item:nth-child(odd) { border-left: 0; } .kpi-item:nth-child(n + 3) { border-top: 1px solid var(--divider-subtle); } .kpi-item strong { font-size: 16px; } .chart-section { padding: 10px 8px 6px; } .trend-grid { gap: 10px; } .trend-heading span { max-width: 58%; } .dashboard-footer { align-items: flex-start; flex-direction: column; padding: 8px 10px; } .gallery-toolbar { gap: 6px; padding: 7px; } .gallery-toolbar :deep(.app-select) { flex: 1 1 calc(50% - 6px); max-width: none; } .gallery-heading h2 { font-size: 14px; } }
 </style>

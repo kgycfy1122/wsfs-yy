@@ -15,11 +15,13 @@ export interface SalesMetrics {
   refundRate: number | null
   promotionCost: number | null
   promotionRevenue: number | null
+  promotionTotalRevenue?: number | null
 }
 
 export interface PromotionMetrics {
   spend: number | null
   revenue: number | null
+  totalRevenue?: number | null
   carts: number | null
   clicks: number | null
   impressions: number | null
@@ -37,8 +39,10 @@ export interface TaobaoProduct {
   name: string
   productNo: string | null
   category: string | null
+  productCategory?: string | null
   season: string | null
   level: string | null
+  salesCoefficient?: number | null
   spuOperationStatus: string | null
   cooperationLevel: string | null
   near15dCooperationVolume: number | null
@@ -63,8 +67,11 @@ export interface TaobaoProduct {
   keywordDiagnosis: string | null
   crowdAdjustment: string | null
   keywordAdjustment: string | null
+  crowdDiagnosisDate?: string | null
+  keywordDiagnosisDate?: string | null
   sales: Record<SalesPeriod, SalesMetrics>
   promotions: Record<PromotionRange, PromotionWindow>
+  salesPromotions?: Record<SalesPeriod, PromotionWindow>
   inventory: {
     available: number | null
     sellable: number | null
@@ -124,6 +131,9 @@ export interface TaobaoProduct {
     salesWarning: string | null
     cooperationLevel: string | null
     statisticalInterval: string | null
+    paidRoi?: number | null
+    dailyQuantity30d?: number | null
+    revenueShare30d?: number | null
   }
   dataLinked: boolean
   refreshedAt: string | null
@@ -135,10 +145,15 @@ export interface TaobaoDashboardResponse {
   linkedCount: number
   truncated: boolean
   refreshedAt: string | null
+  statisticsDate?: string | null
 }
 
 export function getTaobaoDashboard(): Promise<TaobaoDashboardResponse> {
   return apiRequest<TaobaoDashboardResponse>('taobao/dashboard')
+}
+
+export function refreshTaobaoDashboard(): Promise<TaobaoDashboardResponse> {
+  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard/refresh', { method: 'POST' })
 }
 
 export function getTaobaoProduct(recordId: string): Promise<{ product: TaobaoProduct }> {

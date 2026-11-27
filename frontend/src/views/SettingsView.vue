@@ -54,6 +54,7 @@ interface ImportSummary {
   uploadedRows: number
   updatedRows: number
   duplicateRows: number
+  skippedRows?: number
   batches: number
   stopped?: boolean
 }
@@ -246,7 +247,7 @@ async function startUpload(item: UploadTask) {
     const originalName = result.file?.originalName || item.file.name
     item.fileId = result.file?.id
     item.message = result.imported
-      ? `${originalName} 本次读取 ${result.imported.readRows.toLocaleString('zh-CN')} 行，已上传 ${result.imported.uploadedRows.toLocaleString('zh-CN')}，${item.kind === 'promotion' ? '' : `已更新 ${result.imported.updatedRows.toLocaleString('zh-CN')}，`}重复 ${result.imported.duplicateRows.toLocaleString('zh-CN')}${result.review ? `，另有 ${result.review.rows.toLocaleString('zh-CN')} 行待确认` : ''}`
+      ? `${originalName} 本次读取 ${result.imported.readRows.toLocaleString('zh-CN')} 行，已上传 ${result.imported.uploadedRows.toLocaleString('zh-CN')}，${item.kind === 'promotion' ? '' : `已更新 ${result.imported.updatedRows.toLocaleString('zh-CN')}，`}重复 ${result.imported.duplicateRows.toLocaleString('zh-CN')}${item.kind === 'operations' && result.imported.skippedRows ? `，已跳过 ${result.imported.skippedRows.toLocaleString('zh-CN')} 行` : ''}${result.review ? `，另有 ${result.review.rows.toLocaleString('zh-CN')} 行待确认` : ''}`
       : `${originalName} 上传成功`
     if (result.upload?.status === 'stopped' || result.imported?.stopped) {
       item.message += '（已停止，以上为停止时统计）'

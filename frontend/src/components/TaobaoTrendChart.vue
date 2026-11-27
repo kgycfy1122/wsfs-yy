@@ -71,7 +71,7 @@ function renderChart() {
       data: props.points.map((point) => activeData(point.primary, point.key)),
     },
     {
-      name: isPromotion ? '推广成交' : '推广花费',
+      name: isPromotion ? '推广总成交' : '推广花费',
       type: 'bar',
       barMaxWidth: 10,
       barGap: '15%',

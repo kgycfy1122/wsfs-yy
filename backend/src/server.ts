@@ -2,11 +2,15 @@ import app from './app.js'
 import { config } from './config.js'
 import { database } from './db.js'
 import { redisClient } from './redis.js'
+import { startTaobaoCache } from './taobao-cache.js'
+import { startTaobaoDiagnoses } from './taobao-diagnosis-store.js'
 
 async function start() {
   await redisClient.connect()
   await database.query('SELECT 1')
   await redisClient.ping()
+  const stopTaobaoCache = startTaobaoCache()
+  const stopTaobaoDiagnoses = startTaobaoDiagnoses()
 
   const server = app.listen(config.apiPort, config.apiHost, () => {
     console.log(`API listening at http://${config.apiHost}:${config.apiPort}`)
@@ -15,6 +19,8 @@ async function start() {
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}; closing API server.`)
     server.close(async (error) => {
+      await stopTaobaoDiagnoses()
+      await stopTaobaoCache()
       await Promise.allSettled([database.end(), redisClient.quit()])
       process.exitCode = error ? 1 : 0
     })

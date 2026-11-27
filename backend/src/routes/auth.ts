@@ -1,20 +1,17 @@
 import argon2 from 'argon2'
 import { Router, type Request, type RequestHandler } from 'express'
 import { createHash, randomBytes } from 'node:crypto'
-import type { ResultSetHeader, RowDataPacket } from 'mysql2'
+import type { ResultSetHeader } from 'mysql2'
 import { config } from '../config.js'
 import { database } from '../db.js'
 import { redisClient } from '../redis.js'
 import { sessionCookieName, sessionCookieOptions } from '../session.js'
 import { requireAllowedOrigin } from '../middleware/origin.js'
+import { hashOptions, validPasswordLength } from '../security/passwords.js'
+import { normalizeUsername, publicUser, userColumns, type UserRecord } from '../users.js'
 
 const router = Router()
-const hashOptions = {
-  type: argon2.argon2id,
-  memoryCost: 19_456,
-  timeCost: 2,
-  parallelism: 1,
-} as const
+router.use((_request, response, next) => { response.setHeader('Cache-Control', 'no-store'); next() })
 const dummyPasswordHash = await argon2.hash(randomBytes(32).toString('hex'), hashOptions)
 const incrementWindowScript = `
   local count = redis.call('INCR', KEYS[1])
@@ -22,37 +19,8 @@ const incrementWindowScript = `
   return count
 `
 
-interface UserRow extends RowDataPacket {
-  id: string
-  username: string
+interface UserRow extends UserRecord {
   password_hash: string
-  role: string
-  is_active: number
-}
-
-interface PublicUser {
-  id: string
-  username: string
-  role: string
-}
-
-function normalizeUsername(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const username = value.trim().toLowerCase()
-  return /^[a-z0-9][a-z0-9._-]{2,31}$/.test(username) ? username : null
-}
-
-function validPasswordLength(password: string): boolean {
-  const length = Array.from(password).length
-  return length >= config.passwordMinLength && length <= 128 && Buffer.byteLength(password, 'utf8') <= 1024
-}
-
-function publicUser(user: Pick<UserRow, 'id' | 'username' | 'role'>): PublicUser {
-  return {
-    id: String(user.id),
-    username: user.username,
-    role: user.role,
-  }
 }
 
 function rateKey(scope: string, request: Request): string {
@@ -111,11 +79,12 @@ const loginRateLimit: RequestHandler = async (request, response, next) => {
   }
 }
 
-async function establishSession(request: Request, userId: string): Promise<void> {
+async function establishSession(request: Request, userId: string, userVersion = 0): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     request.session.regenerate((error) => (error ? reject(error) : resolve()))
   })
   request.session.userId = userId
+  request.session.userVersion = userVersion
   await new Promise<void>((resolve, reject) => {
     request.session.save((error) => (error ? reject(error) : resolve()))
   })
@@ -168,7 +137,8 @@ router.post('/register', requireAllowedOrigin, registrationRateLimit, async (req
       'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)',
       [username, passwordHash, 'operator'],
     )
-    const user = { id: String(result.insertId), username, role: 'operator' }
+    const [rows] = await database.execute<UserRecord[]>(`SELECT ${userColumns} FROM users WHERE id = ?`, [String(result.insertId)])
+    const user = publicUser(rows[0]!)
     await establishSession(request, user.id)
     response.status(201).json({ user })
   } catch (error) {
@@ -197,7 +167,7 @@ router.post('/login', requireAllowedOrigin, loginRateLimit, async (request, resp
     }
 
     const [rows] = await database.execute<UserRow[]>(
-      `SELECT CAST(id AS CHAR) AS id, username, password_hash, role, is_active
+      `SELECT ${userColumns}, password_hash
        FROM users WHERE username = ? LIMIT 1`,
       [username],
     )
@@ -213,7 +183,7 @@ router.post('/login', requireAllowedOrigin, loginRateLimit, async (request, resp
     }
 
     await redisClient.del(response.locals.loginRateKey)
-    await establishSession(request, user.id)
+    await establishSession(request, user.id, Number(user.session_version))
     response.json({ user: publicUser(user) })
   } catch (error) {
     next(error)
@@ -230,12 +200,12 @@ router.get('/me', requireAuthenticated, async (request, response, next) => {
       return
     }
     const [rows] = await database.execute<UserRow[]>(
-      `SELECT CAST(id AS CHAR) AS id, username, password_hash, role, is_active
+      `SELECT ${userColumns}
        FROM users WHERE id = ? LIMIT 1`,
       [userId],
     )
     const user = rows[0]
-    if (!user || user.is_active !== 1) {
+    if (!user || user.is_active !== 1 || Number(user.session_version) !== (request.session.userVersion ?? 0)) {
       await destroySession(request)
       response.clearCookie(sessionCookieName, sessionCookieOptions)
       response.status(401).json({

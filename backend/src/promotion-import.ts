@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx'
 import { database } from './db.js'
+import { notifyTaobaoSourceChanged } from './taobao-source-events.js'
 import { readSpreadsheetTable } from './spreadsheet-import.js'
 import { UploadValidationError } from './uploads.js'
 import { writeImportBatches, type ImportProgress } from './import-batches.js'
@@ -194,5 +195,6 @@ export async function importPromotion(parsed: ParsedPromotion, onProgress?: (pro
   } finally {
     connection.release()
   }
+  if (uploadedRows > 0) notifyTaobaoSourceChanged()
   return { table: '推广表' as const, rows: processed, readRows: processed + duplicateRows + parsed.skippedRows, uploadedRows, updatedRows: 0, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
 }

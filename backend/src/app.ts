@@ -9,6 +9,7 @@ import aiAgentsRouter from './routes/ai-agents.js'
 import assistantRouter from './routes/assistant.js'
 import taobaoRouter from './routes/taobao.js'
 import uploadsRouter from './routes/uploads.js'
+import usersRouter from './routes/users.js'
 import { redisClient } from './redis.js'
 import { sessionCookieName, sessionCookieOptions } from './session.js'
 
@@ -53,6 +54,7 @@ app.use('/api/ai', aiAgentsRouter)
 app.use('/api/assistant', assistantRouter)
 app.use('/api/taobao', taobaoRouter)
 app.use('/api/settings/uploads', uploadsRouter)
+app.use('/api/users', usersRouter)
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: 'NOT_FOUND', message: '接口不存在。' } })

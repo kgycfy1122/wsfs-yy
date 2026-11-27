@@ -29,7 +29,10 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
     await original.query.call(database, 'CREATE DATABASE ' + q(schema) + ' CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci')
     created = true
     pool = createPool({ host: config.database.host, port: config.database.port, user: config.database.user, password: config.database.password, database: schema, charset: 'utf8mb4', connectionLimit: 10 })
-    for (const file of ['013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql', '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql', '019_create_upload_imports.sql', '020_create_upload_import_changes.sql', '021_promotion_upload_id.sql']) {
+    for (const file of ['011_create_taobao_operation_table.sql', '013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql', '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql', '019_create_upload_imports.sql', '020_create_upload_import_changes.sql', '021_promotion_upload_id.sql', '028_rename_operations_summary.sql', '029_sync_operations_product_ids.sql', '030_backfill_operations_summary_ids.sql', ...(await readdir(new URL('../migrations/', import.meta.url))).filter(name => /^\d+_create_taobao_diagnosis_(jobs|results)\.sql$/.test(name)).sort(), '034_keep_summary_product_id_only.sql', '035_clear_operations_summary.sql', '036_reload_summary_operations_ids.sql']) {
+      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+    }
+    for (const file of ['040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql', '042_add_summary_promotion_fields.sql']) {
       await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     database.query = pool.query.bind(pool)
@@ -67,11 +70,13 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
       assert.equal(result.stopped, true)
       assert.equal(result.rows, 250)
       assert.equal(await count('推广表'), 250)
+      assert.equal(await count('运营汇总表'), 0)
       assert.equal(await count('upload_import_changes'), 250)
       assert.equal((await getUploadImport(run.job.id, run.owner)).status, 'stopped')
       const undone = await undoUploadImport(run.job.id, run.owner)
       assert.equal(undone.revertedRows, 250)
       assert.equal(await count('推广表'), 0)
+      assert.equal(await count('运营汇总表'), 0)
       assert.deepEqual(await readdir(join(root, 'promotion')), [])
       assert.equal((await undoUploadImport(run.job.id, run.owner)).revertedRows, 250)
     })
@@ -101,6 +106,32 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
       const [restored] = await pool.query('SELECT *, CAST(`更新时间` AS CHAR) changed FROM `商品主图表` WHERE `商品ID` = ?', [old[0]])
       assert.deepEqual(restored, originalRows)
       assert.equal(await count('商品主图表'), 1)
+    })
+
+    await t.test('multiple image categories select the nearest Taobao category before import and undo', async () => {
+      const row = image('1920000000000')
+      row[1] = '2026-11-20;衬衫;毛衣;短裙'
+      row[2] = '女装>毛针织衫'
+      const body = content(productImageHeaders, [row])
+      const run = await prepare('product-images', body, 'category-owner')
+      await importProductImages(parseProductImageFile(body, 'product-images.csv'), undefined, run.control)
+      const [saved] = await pool.query('SELECT `产品类目` category, `淘宝类目` taobao, CAST(`上新日期` AS CHAR) arrival FROM `商品主图表` WHERE `商品ID` = ?', [row[0]])
+      assert.deepEqual({ ...saved[0] }, { category: '毛衣', taobao: '毛针织衫', arrival: '2026-11-20' })
+      assert.equal((await undoUploadImport(run.job.id, run.owner)).revertedRows, 1)
+      assert.equal((await pool.query('SELECT COUNT(*) total FROM `商品主图表` WHERE `商品ID` = ?', [row[0]]))[0][0].total, 0)
+    })
+
+    await t.test('unmatched image categories use the Taobao mapping and remain undoable', async () => {
+      const row = image('1940000000000')
+      row[1] = '2026-11-20;马甲;店铺热卖'
+      row[2] = '女装>棉衣/棉服'
+      const body = content(productImageHeaders, [row])
+      const run = await prepare('product-images', body, 'category-fallback-owner')
+      await importProductImages(parseProductImageFile(body, 'product-images.csv'), undefined, run.control)
+      const [saved] = await pool.query('SELECT `产品类目` category, `淘宝类目` taobao, CAST(`上新日期` AS CHAR) arrival FROM `商品主图表` WHERE `商品ID` = ?', [row[0]])
+      assert.deepEqual({ ...saved[0] }, { category: '棉衣', taobao: '棉衣/棉服', arrival: '2026-11-20' })
+      assert.equal((await undoUploadImport(run.job.id, run.owner)).revertedRows, 1)
+      assert.equal((await pool.query('SELECT COUNT(*) total FROM `商品主图表` WHERE `商品ID` = ?', [row[0]]))[0][0].total, 0)
     })
 
     await t.test('later edits and later uploads using the same row are protected', async () => {
@@ -149,6 +180,37 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
       assert.deepEqual(await readdir(join(root, 'operations')), [])
     })
 
+    await t.test('blank and dash article numbers never insert or overwrite operations rows and are counted as skipped', async () => {
+      const old = operation('1930000000000', '2026-11-20', 'keep-original', 100)
+      await importOperations(parseOperationsFile(content(operationsHeaders, [old]), 'old.csv'))
+      const blankUpdate = operation(old[1], old[0], 'must-not-overwrite', 999)
+      blankUpdate[3] = '  '
+      const blankInsert = operation('1930000000001', '2026-11-20', 'must-not-insert')
+      blankInsert[3] = null
+      const dashInsert = operation('1930000000003', '2026-11-20', 'must-not-insert-dash')
+      dashInsert[3] = ' - '
+      const valid = operation('1930000000002', '2026-11-20', 'valid')
+      valid[3] = 'K-6090'
+      const body = content(operationsHeaders, [blankUpdate, blankInsert, dashInsert, valid])
+      const run = await prepare('operations', body, 'blank-article-owner')
+      const parsed = parseOperationsFile(body, 'operations.csv')
+      const result = await importOperations(parsed, undefined, run.control)
+      assert.equal(result.rows, 1)
+      assert.equal(result.skippedRows, 3)
+      assert.equal(result.readRows, 4)
+      const [saved] = await pool.query('SELECT `商品ID` id, `商品名称` name FROM `运营主表` WHERE `商品ID` IN (?) ORDER BY `商品ID`', [[old[1], blankInsert[1], dashInsert[1], valid[1]]])
+      assert.deepEqual(saved.map(row => ({ ...row })), [{ id: old[1], name: old[2] }, { id: valid[1], name: valid[2] }])
+      assert.equal((await undoUploadImport(run.job.id, run.owner)).revertedRows, 1)
+      const emptyBody = content(operationsHeaders, [blankUpdate, blankInsert, dashInsert])
+      const emptyRun = await prepare('operations', emptyBody, 'all-blank-article-owner')
+      const emptyResult = await importOperations(parseOperationsFile(emptyBody, 'operations.csv'), undefined, emptyRun.control)
+      assert.equal(emptyResult.rows, 0)
+      assert.equal(emptyResult.skippedRows, 3)
+      assert.equal((await getUploadImport(emptyRun.job.id, emptyRun.owner)).status, 'completed')
+      assert.equal((await undoUploadImport(emptyRun.job.id, emptyRun.owner)).revertedRows, 0)
+      await pool.query('DELETE FROM `运营主表` WHERE `商品ID` = ? AND `统计日期` = ?', [old[1], old[0]])
+    })
+
     await t.test('stopping operations import commits processed rows and undo removes only that prefix', async () => {
       const rows = Array.from({ length: 251 }, (_, i) => operation(String(1910000000000 + i), '2026-11-22', `item-${i}`))
       const body = content(operationsHeaders, rows)
@@ -163,8 +225,10 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
       assert.equal(result.stopped, true)
       assert.equal(result.rows, 250)
       assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营主表` WHERE `商品ID` LIKE ?', ['1910000000%']))[0][0].total, 250)
+      assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营汇总表` WHERE `商品ID` LIKE ?', ['1910000000%']))[0][0].total, 250)
       assert.equal((await undoUploadImport(run.job.id, run.owner)).revertedRows, 250)
       assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营主表` WHERE `商品ID` LIKE ?', ['1910000000%']))[0][0].total, 0)
+      assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营汇总表` WHERE `商品ID` LIKE ?', ['1910000000%']))[0][0].total, 250)
     })
 
     await t.test('ordinary failures roll back both business rows and the undo journal', async () => {

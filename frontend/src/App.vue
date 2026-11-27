@@ -44,7 +44,8 @@ let navResizeObserver: ResizeObserver | null = null
 let indicatorFrame = 0
 let assistantRequestId = 0
 
-const navigationGroups = [
+const canManageUsers = computed(() => currentUser.value?.role === 'admin' || currentUser.value?.role === 'super_admin')
+const navigationGroups = computed(() => [
   { label: '工作台', items: [{ label: '运营中心', path: '/' }] },
   {
     label: '经营管理',
@@ -53,20 +54,20 @@ const navigationGroups = [
       { label: '数据管理', path: '/data' },
     ],
   },
-  { label: '系统', items: [{ label: '系统设置', path: '/settings' }] },
-]
+  { label: '系统', items: [{ label: '系统设置', path: '/settings' }, ...(canManageUsers.value ? [{ label: '用户管理', path: '/users' }] : [])] },
+])
 
-const searchableItems = [
-  ...navigationGroups.flatMap((group) =>
+const searchableItems = computed(() => [
+  ...navigationGroups.value.flatMap((group) =>
     group.items.map((item) => ({ ...item, group: group.label })),
   ),
   { label: '淘宝运营看板', path: '/taobao', group: '运营中心场景' },
-]
+])
 
 const currentGroup = computed(
   () =>
     (typeof route.meta.group === 'string' ? route.meta.group : undefined) ??
-    navigationGroups.find((group) => group.items.some((item) => item.path === route.path))?.label ??
+    navigationGroups.value.find((group) => group.items.some((item) => item.path === route.path))?.label ??
     '',
 )
 const currentPageTitle = computed(() =>
@@ -88,15 +89,15 @@ const accountRole = computed(() => {
 const searchResults = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   if (!query) return []
-  return searchableItems.filter((item) =>
+  return searchableItems.value.filter((item) =>
     `${item.label}${item.group}`.toLowerCase().includes(query),
   )
 })
 const quickAccessItems = computed(() => {
   const recentItems = recentModulePaths.value
-    .map((path) => searchableItems.find((item) => item.path === path))
-    .filter((item): item is (typeof searchableItems)[number] => Boolean(item))
-  return recentItems.length > 0 ? recentItems : searchableItems
+    .map((path) => searchableItems.value.find((item) => item.path === path))
+    .filter((item): item is (typeof searchableItems.value)[number] => Boolean(item))
+  return recentItems.length > 0 ? recentItems : searchableItems.value
 })
 const quickAccessHeading = computed(() =>
   recentModulePaths.value.length > 0 ? '近期访问' : '直达',
@@ -130,7 +131,7 @@ function loadSearchHistory() {
     const validPaths = Array.isArray(stored.modules)
       ? stored.modules.filter(
           (path): path is string =>
-            typeof path === 'string' && searchableItems.some((item) => item.path === path),
+            typeof path === 'string' && searchableItems.value.some((item) => item.path === path),
         )
       : []
     recentModulePaths.value = [...new Set(validPaths)].slice(0, 5)
@@ -176,7 +177,7 @@ function saveSearchHistory() {
 }
 
 function recordModule(path: string) {
-  if (!searchableItems.some((item) => item.path === path)) return
+  if (!searchableItems.value.some((item) => item.path === path)) return
   recentModulePaths.value = [path, ...recentModulePaths.value.filter((item) => item !== path)].slice(0, 5)
   saveSearchHistory()
 }

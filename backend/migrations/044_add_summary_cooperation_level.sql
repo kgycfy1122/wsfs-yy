@@ -1,0 +1,2 @@
+ALTER TABLE `运营汇总表`
+  ADD COLUMN `合作等级` VARCHAR(80) NULL;

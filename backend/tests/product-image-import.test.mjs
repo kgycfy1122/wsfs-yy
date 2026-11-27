@@ -56,6 +56,93 @@ test('extracts calendar dates and the other category across common export format
   }
 })
 
+test('selects the closest product category using the same row Taobao leaf category', () => {
+  for (const type of ['csv', 'xlsx', 'biff8']) {
+    for (const [categories, taobaoCategory, selected] of [
+      ['2026-11-20;衬衫;毛针织衫;短裙', '女装>毛针织衫', '毛针织衫'],
+      ['2026-11-20;毛衣;短裙', '女装>毛针织衫', '毛衣'],
+      ['2026-11-20;毛衣;棉衣', '女装>棉服', '棉衣'],
+      ['2026-11-20;Ｔ恤;衬衫', '女装>T恤', 'Ｔ恤'],
+      ['2026-11-20;毛衣;长袖连衣裙', '女装>连衣裙', '长袖连衣裙'],
+      ['2026-11-20;休闲套装;衬衫', '女装>运动套装', '休闲套装'],
+      ['2026-11-20;毛衣;毛针织衫', '女装>毛针织衫', '毛针织衫'],
+      ['2026-11-20;马甲;店铺热卖', '女装>马夹', '马甲'],
+      ['2026-11-20;店铺热卖;马甲', '女装>马夹', '马甲'],
+      ['2026-11-20;马夹;店铺热卖', '女装>马甲', '马夹'],
+      ['2026-11-20;背心马甲;店铺热卖', '女装>背心马夹', '背心马甲'],
+    ]) {
+      const parsed = parseRow([row[0], categories, taobaoCategory, ...row.slice(3)], type)
+      assert.equal(parsed.productCategory, selected, `${type}: ${categories} / ${taobaoCategory}`)
+      assert.equal(parsed.arrivalDate, '2026-11-20')
+      assert.equal(parsed.taobaoCategory, taobaoCategory.split('>').at(-1))
+    }
+  }
+})
+
+test('applies all 24 user mappings to product categories without renaming stored values', () => {
+  const mappings = [
+    ['背心/吊带', '背心吊带'], ['马甲', '马夹'],
+    ['针织开衫', '毛针织衫'], ['针织上衣', '毛针织衫'],
+    ['连衣裙', '连衣裙'], ['T恤', 'T恤'], ['卫衣', '卫衣/绒衫'],
+    ['毛衣', '毛衣'], ['套装', '时尚套装'], ['半身裙', '半身裙'],
+    ['休闲裤', '休闲裤'], ['牛仔裤', '牛仔裤'], ['短外套', '短外套'],
+    ['雪纺衫', '蕾丝衫/雪纺衫'], ['披肩', '围巾/丝巾/披肩'],
+    ['西装外套', '西装'], ['西装', '西装'], ['风衣', '风衣'], ['皮衣', '皮衣'],
+    ['衬衫', '衬衫'], ['皮草', '皮草'], ['环保皮草', '皮草'],
+    ['羽绒服', '羽绒服'], ['棉衣', '棉衣/棉服'],
+  ]
+  assert.equal(mappings.length, 24)
+  for (const type of ['csv', 'xlsx', 'biff8']) {
+    for (const [source, target] of mappings) {
+      const parsed = parseRow([row[0], `2026-11-20;店铺热卖;${source}`, `女装>${target}`, ...row.slice(3)], type)
+      assert.equal(parsed.productCategory, source, `${type}: ${source} -> ${target}`)
+      assert.equal(parsed.taobaoCategory, target)
+      assert.equal(parsed.arrivalDate, expected.arrivalDate)
+    }
+  }
+})
+
+test('prefers user mappings over generic aliases and uses Taobao category for tied candidates', () => {
+  for (const [source, selected] of [
+    ['毛衣;针织开衫;店铺热卖', '针织开衫'],
+    ['针织上衣;针织衫;店铺热卖', '针织上衣'],
+    ['毛针织衫;针织开衫;店铺热卖', '毛针织衫'],
+  ]) {
+    assert.equal(parseRow([row[0], `2026-11-20;${source}`, '女装>毛针织衫', ...row.slice(3)]).productCategory, selected)
+  }
+  assert.equal(parseRow([row[0], '2026-11-20;针织开衫;针织上衣', '女装>毛针织衫', ...row.slice(3)]).productCategory, '毛针织衫')
+})
+
+test('fills unmatched categories from the reverse user mapping or the Taobao leaf in all formats', () => {
+  for (const type of ['csv', 'xlsx', 'biff8']) {
+    for (const [categories, taobao, category] of [
+      ['马甲;店铺热卖', '棉衣/棉服', '棉衣'],
+      ['店铺热卖;马甲', '棉衣/棉服', '棉衣'],
+      ['衬衫;短裙', '马夹', '马甲'],
+      ['衬衫;短裙', '卫衣/绒衫', '卫衣'],
+      ['衬衫;短裙', '蕾丝衫/雪纺衫', '雪纺衫'],
+      ['衬衫;短裙', '围巾/丝巾/披肩', '披肩'],
+      ['衬衫;短裙', '背心吊带', '背心/吊带'],
+      ['衬衫;短裙', '时尚套装', '套装'],
+      ['衬衫;短裙', '西装', '西装'],
+      ['衬衫;短裙', '皮草', '皮草'],
+      ['毛衣;针织衫', '毛针织衫', '毛针织衫'],
+      ['衬衫;短裙', '羽绒服', '羽绒服'],
+      ['衬衫;短裙', '家居服', '家居服'],
+    ]) {
+      const parsed = parseRow([row[0], `2026-11-20;${categories}`, `女装>${taobao}`, ...row.slice(3)], type)
+      assert.equal(parsed.productCategory, category, `${type}: ${categories} -> ${taobao}`)
+      assert.equal(parsed.taobaoCategory, taobao)
+      assert.equal(parsed.arrivalDate, expected.arrivalDate)
+    }
+  }
+})
+
+test('still reports the source row when the Taobao category needed for fallback is missing', () => {
+  assert.throws(() => parseRow([row[0], '2026-11-20;毛衣;短裙', '', ...row.slice(3)]),
+    error => /工作表“商品数据”第 2 行/.test(error.message) && /淘宝类目为空/.test(error.message))
+})
+
 test('preserves full text IDs, legitimate zero prices, blank fields and accurate decimal rounding', () => {
   assert.equal(parseRow(['001099699999999', ...row.slice(1)]).productId, '001099699999999')
   assert.equal(parseRow(['="1099699999999"', ...row.slice(1)], 'csv').productId, row[0])
@@ -74,7 +161,7 @@ test('identifies missing columns and invalid row values before import', () => {
   for (const [column, value, message] of [
     [0, '', /宝贝ID/], [0, '0', /宝贝ID/], [0, 9007199254740992, /数值不完整/], [0, '1.0997E+12', /科学计数法/],
     [1, '2026-02-30;毛衣', /日期.*无效/], [1, '2026-11-20;2026-11-21;毛衣', /多个不同日期/],
-    [1, '2026年11月;毛衣', /日期不完整/], [1, '2026-11-20;毛衣;短裙', /多个产品类目/],
+    [1, '2026年11月;毛衣', /日期不完整/],
     [1, '11/20;毛衣', /缺少年份/],
     [2, '女装>', /后没有内容/], [3, '-1', /非负金额/], [3, '1,2,3', /千分位/],
     [3, '￥', /非负金额/], [3, '9999999999999999.999', /金额范围/], [4, '上市年份季节：不确定', /无法识别/],
