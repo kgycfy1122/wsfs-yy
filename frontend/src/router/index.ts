@@ -22,6 +22,13 @@ const router = createRouter({
       meta: { title: '运营中心' },
     },
     {
+      path: '/inventory',
+      name: 'inventory',
+      component: PlaceholderView,
+      props: { title: '库存中心', description: '暂无库存数据。' },
+      meta: { title: '库存中心', group: '工作台' },
+    },
+    {
       path: '/profile',
       name: 'profile',
       component: ProfileView,

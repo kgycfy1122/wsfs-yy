@@ -46,7 +46,7 @@ let assistantRequestId = 0
 
 const canManageUsers = computed(() => currentUser.value?.role === 'admin' || currentUser.value?.role === 'super_admin')
 const navigationGroups = computed(() => [
-  { label: '工作台', items: [{ label: '运营中心', path: '/' }] },
+  { label: '工作台', items: [{ label: '运营中心', path: '/' }, { label: '库存中心', path: '/inventory' }] },
   {
     label: '经营管理',
     items: [
