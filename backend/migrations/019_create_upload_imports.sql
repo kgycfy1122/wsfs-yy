@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS upload_imports (
+  id CHAR(36) NOT NULL,
+  sequence_number BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id VARCHAR(128) NOT NULL,
+  kind VARCHAR(32) NOT NULL,
+  original_name VARCHAR(240) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'uploading',
+  file_id CHAR(36) NULL,
+  processed_rows INT UNSIGNED NOT NULL DEFAULT 0,
+  total_rows INT UNSIGNED NOT NULL DEFAULT 0,
+  stop_requested BOOLEAN NOT NULL DEFAULT FALSE,
+  reverted_rows INT UNSIGNED NOT NULL DEFAULT 0,
+  protected_rows INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  finished_at DATETIME(3) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_upload_sequence (sequence_number),
+  KEY idx_upload_owner_status (user_id, status, sequence_number),
+  KEY idx_upload_file (file_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
