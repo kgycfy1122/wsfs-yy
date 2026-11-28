@@ -4,6 +4,7 @@ import { database } from './db.js'
 import { redisClient } from './redis.js'
 import { notifyTaobaoSourceChanged } from './taobao-source-events.js'
 import { invalidateUploadDiagnoses } from './taobao-diagnosis-store.js'
+import { acquireDiagnosisLock, releaseDiagnosisLock } from './taobao-diagnosis-journal.js'
 import { discardUploadedFile, isUploadKind, UploadValidationError, validateUploadName, type UploadKind, type UploadReceipt } from './uploads.js'
 
 const promotionFields = ['日期', '场景名字', '计划名字', '商品ID', '花费', '平均点击花费', '加购成本', '投入产出比', '加购率', '总购物车数', '直接购物车数', '点击率', '点击量', '点击转化率', '总成交笔数', '直接成交笔数', '总成交金额', '成交新客占比', '成交新客数', '成交人数', '展现量', '直接成交金额']
@@ -209,11 +210,16 @@ export async function finishArchivedUpload(control: UploadImportControl) {
 }
 
 export async function undoUploadImport(id: string, owner: string) {
-  await getUploadImport(id, owner)
+  const existing = await getUploadImport(id, owner)
   const connection = await database.getConnection()
   let receipt: UploadReceipt | undefined
   let dataChanged = false
+  let locked = false
   try {
+    if (existing.kind === 'operations') {
+      locked = await acquireDiagnosisLock(connection)
+      if (!locked) throw new UploadValidationError('诊断数据正在处理，请稍后重新撤回。')
+    }
     await connection.beginTransaction()
     const [jobs] = await connection.execute<ImportRow[]>('SELECT * FROM upload_imports WHERE id = ? AND user_id = ? FOR UPDATE', [id, owner])
     const job = jobs[0]!
@@ -289,7 +295,10 @@ export async function undoUploadImport(id: string, owner: string) {
     if (dataChanged) notifyTaobaoSourceChanged()
     if (receipt) await discardUploadedFile(receipt).catch((error: unknown) => console.error('Upload archive cleanup failed:', error instanceof Error ? error.message : 'Unknown error'))
     return publicImport(job)
-  } catch (error) { await connection.rollback(); throw error } finally { connection.release() }
+  } catch (error) { await connection.rollback(); throw error } finally {
+    if (locked) await releaseDiagnosisLock(connection).catch(() => {})
+    connection.release()
+  }
 }
 
 export const uploadImportView = publicImport

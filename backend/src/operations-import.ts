@@ -1,6 +1,7 @@
 import { database } from './db.js'
 import { notifyOperationsImported, notifyTaobaoSourceChanged } from './taobao-source-events.js'
 import { enqueueOperationsDiagnosis } from './taobao-diagnosis-store.js'
+import { acquireDiagnosisLock, releaseDiagnosisLock } from './taobao-diagnosis-journal.js'
 import { dateValue, decimalValue, countValue, isExcelPercentage } from './promotion-import.js'
 import { readSpreadsheetTable } from './spreadsheet-import.js'
 import { UploadValidationError } from './uploads.js'
@@ -92,7 +93,10 @@ export async function importOperations(parsed: ParsedOperations, onProgress?: (p
   const quote = (column: string) => '`' + column + '`'
   const sql = "INSERT INTO `运营主表` (" + operationsColumns.map(quote).join(', ') + ') VALUES ? ON DUPLICATE KEY UPDATE ' + operationsColumns.slice(2).map((column) => `${quote(column)} = VALUES(${quote(column)})`).join(', ')
   let batches = 0, processed = 0, uploadedRows = 0, updatedRows = 0, duplicateRows = parsed.duplicateRows ?? 0, stopped = false
+  let locked = false
   try {
+    locked = await acquireDiagnosisLock(connection)
+    if (!locked) throw new Error('诊断数据正在处理，请稍后重新上传。')
     await connection.beginTransaction()
     batches = await writeImportBatches(parsed.rows, async (rows) => {
       const before = await operationSnapshots(connection, rows)
@@ -116,7 +120,7 @@ export async function importOperations(parsed: ParsedOperations, onProgress?: (p
   } catch (error) {
     await connection.rollback()
     throw error
-  } finally { connection.release() }
+  } finally { if (locked) await releaseDiagnosisLock(connection).catch(() => {}); connection.release() }
   if (uploadedRows + updatedRows > 0) { notifyTaobaoSourceChanged(); notifyOperationsImported() }
   return { table: '运营主表' as const, rows: processed, readRows: processed + duplicateRows + parsed.skippedRows, uploadedRows, updatedRows, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
 }

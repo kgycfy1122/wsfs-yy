@@ -84,9 +84,13 @@ test('writes the operations table transactionally and snapshots affected composi
   database.getConnection = async () => ({
     beginTransaction: async () => events.push('begin'),
     query: async (sql, params) => {
+      if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }], []]
+      if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }], []]
+      if (sql.startsWith('SELECT * FROM (SELECT DISTINCT j.id')) return [[], []]
+      if (sql.startsWith('SELECT CAST(MAX(`统计日期`)')) return [[{ as_of: '2026-11-26' }], []]
       if (sql.startsWith('SELECT')) { assert.match(sql, /`运营主表`/); events.push(['snapshot', params[0]]); return [[], []] }
       if (sql.startsWith('INSERT INTO upload_import_changes')) { events.push('audit'); return [{ affectedRows: 1 }, []] }
-      if (sql.startsWith('INSERT INTO taobao_diagnosis_jobs')) { events.push('queue'); return [{ affectedRows: 1 }, []] }
+      if (sql.startsWith('UPDATE `运营汇总表` SET `诊断任务记录`')) { events.push('queue'); return [{ affectedRows: 1 }, []] }
       assert.ok(sql.startsWith('INSERT INTO `运营主表`'))
       assert.match(sql, /ON DUPLICATE KEY UPDATE/)
       for (const field of operationsColumns) assert.ok(sql.includes('`' + field + '`'))

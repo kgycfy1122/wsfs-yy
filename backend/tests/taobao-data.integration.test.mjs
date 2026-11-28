@@ -8,6 +8,7 @@ import { loadTaobaoRows, buildTaobaoProducts } from '../dist/taobao-data.js'
 import { database } from '../dist/db.js'
 import router from '../dist/routes/taobao.js'
 import { taobaoCache } from '../dist/taobao-cache.js'
+import { migrateSummaryDiagnosis } from './summary-diagnosis-helpers.mjs'
 
 test('three-table source joins and calendar sums against an isolated MySQL schema', { skip: process.env.RUN_MYSQL_TAOBAO_TESTS !== '1' }, async () => {
   const schema = 'operations_taobao_test_' + randomUUID().replaceAll('-', '')
@@ -28,6 +29,7 @@ test('three-table source joins and calendar sums against an isolated MySQL schem
     await connection.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     await connection.query(await readFile(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url), 'utf8'))
     await connection.query(await readFile(new URL('../migrations/044_add_summary_cooperation_level.sql', import.meta.url), 'utf8'))
+    await migrateSummaryDiagnosis(connection)
     await connection.query("INSERT INTO `运营汇总表` (`商品ID`,`合作等级`) VALUES ('1','主推'),('3','爆款')")
     await connection.query('INSERT INTO `商品主图表` (`商品ID`,`上新日期`,`淘宝类目`,`主图`,`一口价`,`季节`) VALUES ?', [[
       ['1', '2026-10-28', '毛衣', 'https://example.com/main.jpg', '199.00', '冬季'],

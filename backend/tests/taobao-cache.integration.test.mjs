@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
+import { migrateSummaryDiagnosis, diagnosisJobs } from './summary-diagnosis-helpers.mjs'
 import { createClient } from 'redis'
 import { createPool } from 'mysql2/promise'
 import { config } from '../dist/config.js'
@@ -77,10 +78,14 @@ test('committed uploads warm the persisted dashboard without any page request', 
       await isolated.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
       await isolated.query(await readFile(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url), 'utf8'))
       await isolated.query(await readFile(new URL('../migrations/044_add_summary_cooperation_level.sql', import.meta.url), 'utf8'))
+      for (const file of ['045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
+        await isolated.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      }
+      await migrateSummaryDiagnosis(isolated)
       config.database.name = schema
       const runtime = await import('../dist/taobao-cache.js?test=' + randomUUID())
       const namespace = createHash('sha256').update(JSON.stringify([config.database.host,config.database.port,schema])).digest('hex').slice(0,24)
-      key = `operations:taobao:${namespace}:dashboard:v5`
+      key = `operations:taobao:${namespace}:dashboard:v7`
       await redisClient.connect()
       stop = runtime.startTaobaoCache()
       await runtime.taobaoCache.refresh()
@@ -115,7 +120,14 @@ test('committed uploads warm the persisted dashboard without any page request', 
         assert.equal(fromSummary.products[0][field], value)
         assert.equal((await store.read()).data.products[0][field], value)
       }
-      assert.equal((await isolated.query("SELECT COUNT(*) total FROM taobao_diagnosis_jobs WHERE status='completed'"))[0][0].total, 0)
+      await isolated.query("UPDATE `运营汇总表` SET `人群计划`='人群测款' WHERE `商品ID`='123'")
+      const planChanged = await runtime.taobaoCache.refresh()
+      assert.equal(planChanged.products[0].crowdBag, '钱袋1:新品测款', 'a real plan change invalidates the cache without a force refresh')
+      assert.equal((await store.read()).data.products[0].crowdBag, '钱袋1:新品测款')
+      for (const [field, value] of Object.entries(expected)) assert.equal(planChanged.products[0][field], value)
+      await isolated.query("UPDATE `运营汇总表` SET `人群钱袋`='钱袋5:品类主推' WHERE `商品ID`='123'")
+      assert.equal((await runtime.taobaoCache.refresh()).products[0].crowdBag, '钱袋1:新品测款')
+      assert.equal((await diagnosisJobs(isolated)).filter(job => job.status === 'completed').length, 0)
     } finally {
       if (stop) { await stop(); stop = undefined }
       await isolated.end()

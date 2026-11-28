@@ -12,6 +12,7 @@ import { importPromotion } from '../dist/promotion-import.js'
 import { createUploadImport, claimUploadImport, beginUploadImport, undoUploadImport } from '../dist/upload-history.js'
 import { runPendingDiagnoses, attachDiagnosisResults, startTaobaoDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { buildTaobaoProducts, loadTaobaoRows } from '../dist/taobao-data.js'
+import { migrateSummaryDiagnosis, currentDiagnosis, diagnosisJobs, withoutJournal } from './summary-diagnosis-helpers.mjs'
 
 test('diagnoses run only after committed operations imports and persist data-date schedules and undo invalidation', {
   skip: process.env.RUN_MYSQL_TAOBAO_TESTS !== '1',
@@ -26,13 +27,9 @@ test('diagnoses run only after committed operations imports and persist data-dat
   }
   const promotion = (id, date, channel, plan, direct = '800.00') => [date, channel, plan, id, '100.00', null, null, null, null, '20', '10', null, null, null, null, null, '9000.00', null, null, null, null, direct]
   const image = (id) => ({ productId: id, arrivalDate: '2026-11-01', productCategory: '毛衣', taobaoCategory: '毛衣', price: '199.00', season: '冬季', image: null })
-  const countJobs = async () => (await isolated.query('SELECT COUNT(*) total FROM taobao_diagnosis_jobs'))[0][0].total
-  const summary = async (id) => (await isolated.query('SELECT *, CAST(`人群诊断日` AS CHAR) AS crowd_date, CAST(`关键词诊断日` AS CHAR) AS keyword_date FROM `运营汇总表` WHERE `商品ID` = ?', [id]))[0][0]
-  const latest = async (id, channel = 'crowd') => {
-    const [rows] = await isolated.query(`SELECT r.state FROM taobao_diagnosis_results r JOIN taobao_diagnosis_jobs j ON j.id = r.job_id
-      WHERE j.status = 'completed' AND r.product_id = ? AND r.channel = ? ORDER BY j.sequence_number DESC LIMIT 1`, [id, channel])
-    return rows[0]?.state && (typeof rows[0].state === 'string' ? JSON.parse(rows[0].state) : rows[0].state)
-  }
+  const countJobs = async () => (await diagnosisJobs(isolated)).length
+  const summary = async (id) => withoutJournal((await isolated.query('SELECT *, CAST(`人群诊断日` AS CHAR) AS crowd_date, CAST(`关键词诊断日` AS CHAR) AS keyword_date FROM `运营汇总表` WHERE `商品ID` = ?', [id]))[0][0])
+  const latest = (id, channel = 'crowd') => currentDiagnosis(isolated, id, channel)
   async function day(date, plan = '冬季人群动销') {
     await importPromotion({ rows: [promotion('1', date, '人群推广', plan, '0.00'), promotion('2', date, '关键词推广', '品类主推', '0.00')], skippedRows: 0 })
     await importOperations({ rows: [operation('1', date), operation('2', date, '100.00')], skippedRows: 0 })
@@ -49,9 +46,11 @@ test('diagnoses run only after committed operations imports and persist data-dat
       await isolated.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     await isolated.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
-    for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql']) {
+    for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql',
+      '045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
       await isolated.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
+    await migrateSummaryDiagnosis(isolated)
     database.query = isolated.query.bind(isolated)
     database.execute = isolated.execute.bind(isolated)
     database.getConnection = isolated.getConnection.bind(isolated)
@@ -82,28 +81,30 @@ test('diagnoses run only after committed operations imports and persist data-dat
       const second = await latest('2', 'keyword')
       assert.equal(second.actualBag, 5)
       assert.equal(second.decision.targetBag, 4)
-      assert.equal(second.decision.action, null)
+      assert.equal(second.decision.action, '❤️下调预算')
       assert.equal(second.nextDueOn, '2026-11-30')
       const noChannel = await latest('1', 'keyword')
-      assert.equal(noChannel.decision.status, 'pending-rule')
+      assert.equal(noChannel.decision.status, 'not-applicable')
       const saved = await summary('1')
       assert.equal(saved['人群计划'], '1.冬季人群动销')
-      assert.equal(saved['人群钱袋'], '4：常规动销')
+      assert.equal(saved['人群钱袋'], '钱袋4:常规动销')
       assert.equal(saved['人群调整'], '💚增加预算')
       assert.equal(saved['人群诊断'], first.decision.message)
       assert.equal(saved.crowd_date, '2026-11-27')
-      assert.equal(saved['关键词诊断'], null, 'unconfirmed advice stays blank; state retains the reason')
+      assert.equal(saved['关键词诊断'], null, 'the other channel already has a bag, so potential mining is excluded')
       assert.equal(saved.keyword_date, null)
+      const [dates] = await isolated.query('SELECT CAST(`人群入袋日期` AS CHAR) entered,CAST(`人群下次诊断日期` AS CHAR) due FROM `运营汇总表` WHERE `商品ID`=\'1\'')
+      assert.deepEqual({ ...dates[0] }, { entered: '2026-11-27', due: '2026-12-04' })
       const other = await summary('2')
       assert.equal(other['关键词钱袋'], '5：品类主推')
-      assert.equal(other['关键词钱袋调整'], '4：常规动销')
+      assert.equal(other['关键词钱袋调整'], '钱袋4:常规动销')
       assert.equal(other.keyword_date, '2026-11-27')
       const multiplePlans = await summary('4')
       assert.equal(multiplePlans['关键词计划'], '1.关键词动销\n2.关键词测款')
       assert.equal(multiplePlans['关键词钱袋'], '4：常规动销')
       assert.equal(multiplePlans['关键词调整'], '💚增加预算')
       assert.equal(multiplePlans['关键词钱袋调整'], null)
-      assert.match(multiplePlans['关键词诊断'], /直接ROI 16.00/)
+      assert.match(multiplePlans['关键词诊断'], /近7日直接ROI 16，/)
       assert.equal((await summary('3')), undefined, 'image-only products are never added to the summary')
       const connection = await isolated.getConnection()
       try {
@@ -111,9 +112,11 @@ test('diagnoses run only after committed operations imports and persist data-dat
         const products = buildTaobaoProducts(raw.rows, raw.promotions, raw.asOf)
         await attachDiagnosisResults(connection, products)
         assert.equal(products.find((product) => product.id === '1').crowdAdjustment, '💚增加预算')
-        assert.match(products.find((product) => product.id === '1').crowdDiagnosis, /直接ROI 8.00/)
+        assert.match(products.find((product) => product.id === '1').crowdDiagnosis, /近7日直接ROI 8，/)
         assert.equal(products.find((product) => product.id === '1').crowdDiagnosisDate, '2026-11-27')
-        assert.equal(products.find((product) => product.id === '1').crowdBag, '4：常规动销')
+        assert.equal(products.find((product) => product.id === '1').crowdBag, '钱袋4:常规动销')
+        assert.equal(products.find((product) => product.id === '1').crowdBagEnteredOn, '2026-11-27')
+        assert.equal(products.find((product) => product.id === '1').crowdNextDiagnosisDate, '2026-12-04')
         assert.equal(products.find((product) => product.id === '1').keywordDiagnosis, null)
       } finally { connection.release() }
     })
@@ -168,7 +171,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
       assert.equal((await latest('1')).actualBag, 5)
       assert.equal((await latest('1')).enteredOn, '2026-12-05')
       assert.equal((await latest('1')).diagnosedOn, '2026-12-05')
-      assert.equal((await summary('1'))['人群钱袋'], '5：品类主推')
+      assert.equal((await summary('1'))['人群钱袋'], '钱袋5:品类主推')
       assert.equal((await summary('1'))['合作等级'], '主推', 'diagnosis replacement must not clear cooperation levels')
     })
 
@@ -182,8 +185,8 @@ test('diagnoses run only after committed operations imports and persist data-dat
       }
       assert.deepEqual(await latest('1'), old)
       assert.deepEqual(await summary('1'), oldSummary)
-      const [jobs] = await isolated.query('SELECT status FROM taobao_diagnosis_jobs ORDER BY sequence_number DESC LIMIT 1')
-      assert.equal(jobs[0].status, 'failed')
+      const jobs = await diagnosisJobs(isolated)
+      assert.equal(jobs.at(-1).status, 'failed')
       await runPendingDiagnoses()
       assert.equal((await latest('1')).observedOn, '2026-12-06')
     })
@@ -205,7 +208,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
       assert.equal(await countJobs(), beforeCount)
       assert.deepEqual(await latest('1'), old)
       assert.deepEqual(await summary('1'), oldSummary)
-      assert.equal((await isolated.query('SELECT status FROM taobao_diagnosis_jobs WHERE upload_id = ?', [job.id]))[0][0].status, 'invalidated')
+      assert.equal((await diagnosisJobs(isolated)).find(item => item.upload_id === job.id).status, 'invalidated')
     })
 
     await t.test('a failed job enqueue rolls back the operations data, while the live worker wakes after commit', async () => {
@@ -215,7 +218,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
         const connection = await get.call(database)
         const query = connection.query.bind(connection)
         connection.query = (...args) => {
-          if (String(args[0]).startsWith('INSERT INTO taobao_diagnosis_jobs')) throw new Error('queue write failed')
+          if (String(args[0]).startsWith('UPDATE `运营汇总表` SET `诊断任务记录`')) throw new Error('queue write failed')
           return query(...args)
         }
         const release = connection.release.bind(connection)
@@ -259,6 +262,24 @@ test('diagnoses run only after committed operations imports and persist data-dat
       await runPendingDiagnoses()
       assert.equal((await latest('1')).observedOn, '2026-12-09')
       assert.equal((await summary('1'))['人群诊断'], (await latest('1')).decision.status === 'completed' ? (await latest('1')).decision.message : null)
+    })
+
+    await t.test('concurrent operations imports queue distinct ordered tasks and retired tables remain absent', async () => {
+      const before = await countJobs()
+      await Promise.all([
+        importOperations({ rows: [operation('concurrent-a', '2026-12-10')], skippedRows: 0 }),
+        importOperations({ rows: [operation('concurrent-b', '2026-12-11')], skippedRows: 0 }),
+      ])
+      const queued = (await diagnosisJobs(isolated)).slice(-2)
+      assert.equal(await countJobs(), before + 2)
+      assert.equal(new Set(queued.map(job => job.id)).size, 2)
+      assert.equal(BigInt(queued[1].sequence_number), BigInt(queued[0].sequence_number) + 1n)
+      assert.deepEqual(queued.map(job => job.status), ['pending', 'pending'])
+      await runPendingDiagnoses()
+      assert.deepEqual((await diagnosisJobs(isolated)).slice(-2).map(job => job.status), ['completed', 'completed'])
+      assert.equal((await latest('concurrent-b')).observedOn, '2026-12-11')
+      const [tables] = await isolated.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('taobao_diagnosis_jobs','taobao_diagnosis_results')")
+      assert.equal(tables.length, 0)
     })
   } finally {
     database.query = original.query; database.execute = original.execute; database.getConnection = original.getConnection

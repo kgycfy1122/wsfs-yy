@@ -8,6 +8,7 @@ import { database } from '../dist/db.js'
 import { importProductImages } from '../dist/product-image-import.js'
 import { importOperations } from '../dist/operations-import.js'
 import { importPromotion } from '../dist/promotion-import.js'
+import { migrateSummaryDiagnosis } from './summary-diagnosis-helpers.mjs'
 
 test('product registry migrations and transactional import synchronization', { skip: process.env.RUN_MYSQL_UPLOAD_TESTS !== '1' }, async (t) => {
   const schema = 'operations_summary_test_' + randomUUID().replaceAll('-', '')
@@ -15,7 +16,11 @@ test('product registry migrations and transactional import synchronization', { s
   const original = { query: database.query, execute: database.execute, getConnection: database.getConnection }
   let pool, created = false
   const migration = async (name) => pool.query(await readFile(new URL('../migrations/' + name, import.meta.url), 'utf8'))
-  const summary = async (id) => (await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID` = ?', [id]))[0]
+  const summary = async (id) => (await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID` = ?', [id]))[0].map(row => {
+    const { 人群入袋日期, 关键词入袋日期, 人群下次诊断日期, 关键词下次诊断日期,
+      人群诊断状态, 关键词诊断状态, 诊断任务记录, 诊断更新时间, ...originalFields } = row
+    return originalFields
+  })
   const image = (productId) => ({ productId, arrivalDate: null, productCategory: null,
     taobaoCategory: null, price: null, season: null, image: 'test.jpg' })
   const operation = (id, date = '2026-11-26') => {
@@ -47,6 +52,7 @@ test('product registry migrations and transactional import synchronization', { s
       ['4', '2026-11-26', '人群推广', '主推'])
     for (const file of ['028_rename_operations_summary.sql', '029_sync_operations_product_ids.sql',
       '030_backfill_operations_summary_ids.sql', '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql']) await migration(file)
+    await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool)
     database.execute = pool.execute.bind(pool)
     database.getConnection = pool.getConnection.bind(pool)
@@ -108,11 +114,15 @@ test('product registry migrations and transactional import synchronization', { s
       assert.equal((await summary('20'))[0]['人群诊断'], '保留人工资料')
     })
 
-    await t.test('reset removes every other column and reloads exactly the operations product IDs', async () => {
+    await t.test('legacy reset removes original metadata and registry reload preserves new diagnosis columns', async () => {
       const [beforeOperations] = await pool.query('SELECT * FROM `运营主表` ORDER BY `商品ID`,`统计日期`')
       await migration('034_keep_summary_product_id_only.sql')
       const [columns] = await pool.query("SELECT COLUMN_NAME,COLUMN_KEY,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='运营汇总表'")
-      assert.deepEqual(columns.map(row => ({ ...row })), [{ COLUMN_NAME: '商品ID', COLUMN_KEY: 'PRI', IS_NULLABLE: 'NO' }])
+      assert.deepEqual(columns.map(row => ({ ...row })), [
+        { COLUMN_NAME: '商品ID', COLUMN_KEY: 'PRI', IS_NULLABLE: 'NO' },
+        ...['人群入袋日期', '关键词入袋日期', '人群下次诊断日期', '关键词下次诊断日期',
+          '人群诊断状态', '关键词诊断状态', '诊断任务记录', '诊断更新时间'].map(COLUMN_NAME => ({ COLUMN_NAME, COLUMN_KEY: '', IS_NULLABLE: 'YES' })),
+      ])
       await migration('035_clear_operations_summary.sql')
       assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营汇总表`'))[0][0].total, 0)
       await migration('036_reload_summary_operations_ids.sql')

@@ -16,7 +16,7 @@ const namespace = createHash('sha256').update(JSON.stringify([
   config.database.host, config.database.port, config.database.name,
 ])).digest('hex').slice(0, 24)
 // Bump the schema suffix when the dashboard's data shape or formulas change.
-const key = `operations:taobao:${namespace}:dashboard:v5`
+const key = `operations:taobao:${namespace}:dashboard:v7`
 let fallbackRevision = ''
 let invalidations = Promise.resolve()
 
@@ -69,8 +69,10 @@ async function sourceVersion() {
     (SELECT CAST(MAX(\`更新时间\`) AS CHAR) FROM \`商品主图表\`) AS images_version,
     (SELECT CAST(MAX(\`更新时间\`) AS CHAR) FROM \`推广表\`) AS promotion_version,
     (SELECT CAST(BIT_XOR(CRC32(CONCAT(\`商品ID\`, ':', COALESCE(\`合作等级\`, '')))) AS CHAR) FROM \`运营汇总表\`) AS cooperation_version,
-    (SELECT CAST(MAX(updated_at) AS CHAR) FROM taobao_diagnosis_jobs) AS diagnosis_version,
-    (SELECT CAST(MAX(sequence_number) AS CHAR) FROM taobao_diagnosis_jobs WHERE status = 'completed') AS diagnosis_result`)
+    (SELECT CAST(BIT_XOR(CRC32(JSON_ARRAY(\`商品ID\`, \`人群计划\`, \`人群钱袋\`))) AS CHAR) FROM \`运营汇总表\`) AS crowd_plan_version,
+    (SELECT CAST(MAX(\`诊断更新时间\`) AS CHAR) FROM \`运营汇总表\`) AS diagnosis_version,
+    (SELECT CAST(BIT_XOR(CRC32(JSON_ARRAY(\`商品ID\`, \`人群入袋日期\`, \`关键词入袋日期\`,
+      \`人群下次诊断日期\`, \`关键词下次诊断日期\`))) AS CHAR) FROM \`运营汇总表\`) AS diagnosis_result`)
   let revision = '0'
   if (redisClient.isReady) {
     try { revision = await redisClient.get(key + ':revision') ?? '0' } catch (error) { reportError(error) }

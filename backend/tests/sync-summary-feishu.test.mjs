@@ -28,7 +28,7 @@ test('maps exactly ten fields, preserving original text and source dates', () =>
   assert.throws(() => summarySourceRow(objects), /类型/)
 })
 
-test('copies only matched ten fields in a transaction and preserves bags and unmatched products', {
+test('copies matched ten fields, derives crowd bags on plan changes and preserves keyword bags and unmatched products', {
   skip: process.env.RUN_MYSQL_UPLOAD_TESTS !== '1',
 }, async () => {
   const schema = 'operations_feishu_test_' + randomUUID().replaceAll('-', '')
@@ -46,6 +46,9 @@ test('copies only matched ten fields in a transaction and preserves bags and unm
     await pool.query('INSERT INTO `运营汇总表` (`商品ID`,`关键词钱袋`,`人群钱袋`,`关键词诊断`) VALUES ?', [[
       ['123', '已有关键词钱袋', '已有人群钱袋', '旧诊断'], ['456', null, null, '未匹配商品应保留'],
     ]])
+    for (const file of ['045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
+      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+    }
     database.getConnection = pool.getConnection.bind(pool)
     const before = (await pool.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`'))[0]
     const snapshot = source([row('123'), row('789')])
@@ -62,7 +65,7 @@ test('copies only matched ten fields in a transaction and preserves bags and unm
     assert.equal(matched[0].kd, '2026-11-24')
     assert.equal(matched[0].cd, '2026-11-20')
     assert.equal(matched[0]['关键词钱袋'], '已有关键词钱袋')
-    assert.equal(matched[0]['人群钱袋'], '已有人群钱袋')
+    assert.equal(matched[0]['人群钱袋'], '钱袋4:常规动销')
     assert.deepEqual((await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID`=?', ['456']))[0][0], before[1])
     assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营汇总表`'))[0][0].total, 2)
     assert.deepEqual(JSON.parse(await readFile(join(directory, 'before.json'), 'utf8')), JSON.parse(JSON.stringify(before)))

@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import type { RowDataPacket } from 'mysql2/promise'
 import { config } from './config.js'
 import { database } from './db.js'
+import { bagOf, crowdBagLabel } from './taobao-diagnosis-rules.js'
 
 const execute = promisify(execFile)
 const tableId = 'tblkaJgUIVPt3YZW', viewId = 'vewU7IErfj'
@@ -116,11 +117,14 @@ export async function importSummarySource(source: ExportedSource, directory: str
     await connection.query(`UPDATE \`运营汇总表\` o JOIN summary_feishu_sync s ON s.\`商品ID\`=o.\`商品ID\` SET ${assignments} WHERE ${different}`)
     const [mismatch] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM \`运营汇总表\` o JOIN summary_feishu_sync s ON s.\`商品ID\`=o.\`商品ID\` WHERE ${different}`)
     const [after] = await connection.query<RowDataPacket[]>('SELECT *, CAST(`关键词诊断日` AS CHAR) AS `关键词诊断日`, CAST(`人群诊断日` AS CHAR) AS `人群诊断日` FROM `运营汇总表` ORDER BY `商品ID`')
-    const unrelated = (records: RowDataPacket[]) => JSON.stringify(records.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !columns.slice(1).includes(key as typeof columns[number])))))
+    const unrelated = (records: RowDataPacket[]) => JSON.stringify(records.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== '人群钱袋' && !columns.slice(1).includes(key as typeof columns[number])))))
     if (Number(mismatch[0]!.total) !== 0 || after.length !== before.length || unrelated(after) !== unrelated(before)) throw new Error('导入复核失败，已回滚。')
     const byId = new Map(rows.map(row => [row[0], row]))
     for (let index = 0; index < after.length; index++) {
       if (!byId.has(String(after[index]!['商品ID'])) && JSON.stringify(after[index]) !== JSON.stringify(before[index])) throw new Error('未匹配商品发生变化，已回滚。')
+      const changed = after[index]!['人群计划'] !== before[index]!['人群计划']
+      const expected = changed ? crowdBagLabel(bagOf([after[index]!['人群计划'] ?? ''])) : before[index]!['人群钱袋']
+      if (after[index]!['人群钱袋'] !== expected) throw new Error('人群钱袋归类复核失败，已回滚。')
     }
     await writeFile(join(directory, 'receipt.json'), JSON.stringify({ status: 'verified-before-commit', ...counts, unmatchedIds: unmatched.map(row => row.id), fields: columns.slice(1) }), { flag: 'wx', mode: 0o600 })
     await connection.commit()

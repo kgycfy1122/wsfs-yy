@@ -14,6 +14,7 @@ import { importProductImages, parseProductImageFile, productImageHeaders } from 
 import { importOperations, parseOperationsFile, operationsHeaders } from '../dist/operations-import.js'
 import { resolveUploadReview, createUploadReview, importPendingPromotionReview } from '../dist/upload-reviews.js'
 import { saveUploadedFile } from '../dist/uploads.js'
+import { migrateSummaryDiagnosis } from './summary-diagnosis-helpers.mjs'
 
 test('upload stop and undo against an isolated MySQL database', { skip: process.env.RUN_MYSQL_UPLOAD_TESTS !== '1' }, async (t) => {
   const schema = 'operations_upload_test_' + randomUUID().replaceAll('-', '')
@@ -35,6 +36,7 @@ test('upload stop and undo against an isolated MySQL database', { skip: process.
     for (const file of ['040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql', '042_add_summary_promotion_fields.sql']) {
       await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
+    await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool)
     database.execute = pool.execute.bind(pool)
     database.getConnection = pool.getConnection.bind(pool)
