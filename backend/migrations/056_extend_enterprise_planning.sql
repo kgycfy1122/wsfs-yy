@@ -1,0 +1,10 @@
+ALTER TABLE `企业规划`
+  ADD COLUMN `上新日期` DATE NULL AFTER `规划内容`,
+  ADD COLUMN `核心季节` JSON NULL AFTER `上新日期`,
+  ADD COLUMN `营销重点` TEXT NULL AFTER `核心季节`,
+  ADD COLUMN `品类计划` JSON NULL AFTER `营销重点`,
+  ADD COLUMN `趋势备注` TEXT NULL AFTER `品类计划`,
+  ADD COLUMN `复盘说明` TEXT NULL AFTER `趋势备注`,
+  ADD COLUMN `备注` TEXT NULL AFTER `复盘说明`,
+  ADD COLUMN `版本` INT UNSIGNED NOT NULL DEFAULT 1,
+  ADD INDEX `企业规划_上新日期` (`上新日期`);

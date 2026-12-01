@@ -8,7 +8,7 @@ import { acquireDiagnosisLock, releaseDiagnosisLock, appendDiagnosisJob, readDia
   updateDiagnosisJob, readHistoricalDiagnosisStates, type DiagnosisJob } from './taobao-diagnosis-journal.js'
 
 interface Plan extends RowDataPacket { id: string, scene: string, plan: string, spend: unknown, spend_missing?: number, direct_revenue_missing?: number,
-  cart_cost?: unknown, cart_cost_missing?: number,
+  cart_cost?: unknown,
   cost_spend?: unknown, cost_direct_carts?: unknown, direct_revenue: unknown, direct_carts: unknown, carts: unknown, active: number }
 type Product = ReturnType<typeof buildTaobaoProducts>[number]
 const channels: DiagnosisChannel[] = ['crowd', 'keyword']
@@ -127,8 +127,7 @@ function makeInput(product: Product, channel: DiagnosisChannel, asOf: string, ro
   const selected = channelRows.filter((row) => selectedNames.has(row.plan))
   const weeklySpend = sum(selected.map(row => numberValue(row.spend)))
   const earlyCrowd = channel === 'crowd' && (actualBag === 1 || actualBag === 2)
-  const cartCost = actualBag === 5 && !channelRows.some(row => Number(row.cart_cost_missing ?? 0) > 0)
-    ? sum(channelRows.map(row => numberValue(row.cart_cost))) : null
+  const cartCost = actualBag === 5 ? sum(channelRows.map(row => numberValue(row.cart_cost))) : null
   return { channel, asOf, plans: names, category: product.category, season: product.season,
     arrivalDate: product.arrivalDate, sales: product.sales.d7.revenue, visitors: product.sales.d7.visitors,
     new7Sales: product.sales.new7.revenue,
@@ -256,7 +255,8 @@ async function attachTimedPlanMetrics(connection: PoolConnection, inputs: Map<st
       .flatMap(plan => { const date = firstDates.get(JSON.stringify([id, scene, plan])); return date ? [date] : [] }).sort()[0] ?? null
     if (bag === 3 || bag === 5) {
       input.previousSales = previousSales.get(id) ?? null
-      input.growthRate = divide(input.sales, input.previousSales)
+      const salesRatio = divide(input.sales, input.previousSales)
+      input.growthRate = salesRatio === null ? null : salesRatio - 1
     }
   }
 }
@@ -302,22 +302,23 @@ export function addGroupDiagnoses(states: Map<string, DiagnosisState>, rows: Pla
     const metrics = action ? { productCount: remaining.length, totalSpend: total!, stopCount: count(diagnosisActions.stop),
       decreaseCount: count(diagnosisActions.decrease), increaseCount: count(diagnosisActions.increase),
       stopShare: spend(diagnosisActions.stop) / total!, decreaseShare: spend(diagnosisActions.decrease) / total!,
-      increaseShare: spend(diagnosisActions.increase) / total! } : undefined
+      increaseShare: spend(diagnosisActions.increase) / total!, maintainCount: count(diagnosisActions.maintain),
+      maintainShare: spend(diagnosisActions.maintain) / total! } : undefined
     const percent = (value: number) => `${Number((value * 100).toFixed(2))}%`
-    let report = `暂未诊断，${reason}`
+    let report: string | null = null
     if (action && metrics) {
-      const label = action === diagnosisActions.stop ? diagnosisActions.stop : action === diagnosisActions.decrease ? '停止推广或下调预算' : diagnosisActions.increase
-      const count = action === diagnosisActions.stop ? metrics.stopCount : action === diagnosisActions.decrease ? metrics.stopCount + metrics.decreaseCount : metrics.increaseCount
-      const share = action === diagnosisActions.stop ? metrics.stopShare : action === diagnosisActions.decrease ? metrics.stopShare + metrics.decreaseShare : metrics.increaseShare
-      report = action === diagnosisActions.maintain
-        ? `群组近7日停止推广消耗占比${percent(metrics.stopShare)}，停止推广及下调预算占比${percent(metrics.stopShare + metrics.decreaseShare)}，增加预算占比${percent(metrics.increaseShare)}，建议群组计划${action}`
-        : `群组近7日需要${label}的单品共${count}个，占比群组消耗达到${percent(share)}，建议群组计划${action}`
+      const label = action === diagnosisActions.decrease ? '停止推广或下调预算' : action
+      const count = action === diagnosisActions.stop ? metrics.stopCount : action === diagnosisActions.decrease ? metrics.stopCount + metrics.decreaseCount
+        : action === diagnosisActions.maintain ? metrics.maintainCount : metrics.increaseCount
+      const share = action === diagnosisActions.stop ? metrics.stopShare : action === diagnosisActions.decrease ? metrics.stopShare + metrics.decreaseShare
+        : action === diagnosisActions.maintain ? metrics.maintainShare : metrics.increaseShare
+      report = `群组近7日需要${label}的单品共${count}个，占比群组消耗达到${percent(share)}，建议群组计划${action}`
     }
     for (const { row, state } of participants) {
       if (!state || state.actualBag !== 4 || state.decision.status !== 'completed' || state.metrics.seasonallyPromotable === false
         || state.diagnosedOn !== asOf || (fresh && !fresh.has(keyOf(row.id, channel)))) continue
       state.groups.push({ plan: group[0]!.plan, action, reason, ...(metrics ? { metrics } : {}) })
-      if (state.decision.message) state.decision.message += `\n计划“${group[0]!.plan}”：${report}`
+      if (report && state.decision.message) state.decision.message += `\n${report}`
     }
   }
 }
@@ -338,7 +339,7 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
       SUM(p.\`花费\`) AS spend, SUM(p.\`直接成交金额\`) AS direct_revenue,
       COUNT(*) - COUNT(p.\`花费\`) AS spend_missing,
       COUNT(*) - COUNT(p.\`直接成交金额\`) AS direct_revenue_missing,
-      SUM(p.\`加购成本\`) AS cart_cost, COUNT(*) - COUNT(p.\`加购成本\`) AS cart_cost_missing,
+      SUM(p.\`加购成本\`) AS cart_cost,
       SUM(p.\`直接购物车数\`) AS direct_carts, SUM(p.\`总购物车数\`) AS carts,
       SUM(CASE WHEN p.\`日期\` >= DATE_SUB(m.\`上新日期\`, INTERVAL 7 DAY) THEN p.\`花费\` END) AS cost_spend,
       SUM(CASE WHEN p.\`日期\` >= DATE_SUB(m.\`上新日期\`, INTERVAL 7 DAY) THEN p.\`直接购物车数\` END) AS cost_direct_carts,
@@ -376,8 +377,8 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
           input.preheatRankRatio = ranking?.ratio ?? null
         }
         const old = previous.get(key)
-        if (!(old && old.actualBag === bagOf(input.plans) && old.nextDueOn && asOf < old.nextDueOn)) fresh.add(key)
-        const state = diagnoseOnImport(input, old)
+        if (job.mode === 'regenerate' || !(old && old.actualBag === bagOf(input.plans) && old.nextDueOn && asOf < old.nextDueOn)) fresh.add(key)
+        const state = diagnoseOnImport(input, old, job.mode === 'regenerate')
         states.set(key, state)
       }
     }
@@ -389,6 +390,36 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
     await connection.commit()
     return true
   } catch (error) { await connection.rollback(); throw error }
+}
+
+export async function regenerateDiagnoses(beforeRun: (connection: PoolConnection) => Promise<void>) {
+  const connection = await database.getConnection()
+  let locked = false
+  let jobId: string | undefined
+  try {
+    locked = await acquireDiagnosisLock(connection)
+    if (!locked) throw new Error('诊断或运营导入正在运行，请稍后重新生成')
+    const jobs = await readDiagnosisJobs(connection)
+    if (jobs.some(job => ['pending', 'running', 'failed'].includes(job.status) && job.attempts < 3)) {
+      throw new Error('存在尚未完成的诊断任务，请先完成后重新生成')
+    }
+    await beforeRun(connection)
+    const created = await appendDiagnosisJob(connection, undefined, 'regenerate')
+    if (!created) throw new Error('没有运营统计数据，无法重新生成')
+    jobId = created.id
+    await updateDiagnosisJob(connection, jobId, { status: 'running', attempts: 1 })
+    const job = (await readDiagnosisJobs(connection)).find(item => item.id === jobId)!
+    if (!await calculateJob(connection, job)) throw new Error('诊断任务已失效，未替换结果')
+    notifyTaobaoSourceChanged()
+    return { id: job.id, statisticsDate: job.statistics_date }
+  } catch (error) {
+    if (jobId) await updateDiagnosisJob(connection, jobId, { status: 'failed',
+      error_message: (error instanceof Error ? error.message : 'Unknown diagnosis error').slice(0, 1000) })
+    throw error
+  } finally {
+    if (locked) await releaseDiagnosisLock(connection).catch(() => {})
+    connection.release()
+  }
 }
 
 export async function runPendingDiagnoses() {

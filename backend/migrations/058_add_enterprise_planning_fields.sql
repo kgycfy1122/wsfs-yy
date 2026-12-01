@@ -1,0 +1,3 @@
+ALTER TABLE `企业规划`
+  ADD COLUMN `上新总量` INT UNSIGNED NULL AFTER `上新日期`,
+  ADD COLUMN `趋势需求` JSON NULL AFTER `品类计划`;

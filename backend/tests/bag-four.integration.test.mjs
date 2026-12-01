@@ -8,7 +8,7 @@ import { database } from '../dist/db.js'
 import { importOperations, operationsColumns } from '../dist/operations-import.js'
 import { importProductImages } from '../dist/product-image-import.js'
 import { importPromotion, promotionColumns } from '../dist/promotion-import.js'
-import { runPendingDiagnoses } from '../dist/taobao-diagnosis-store.js'
+import { runPendingDiagnoses, regenerateDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { migrateSummaryDiagnosis, currentDiagnosis, diagnosisJobs } from './summary-diagnosis-helpers.mjs'
 
 test('bag4 persists own-channel plans, single and group decisions, remaining spend and seven-day schedules', {
@@ -96,6 +96,39 @@ test('bag4 persists own-channel plans, single and group decisions, remaining spe
     assert.match(saved[0]['人群诊断'], /单品共1个，占比群组消耗达到60%/)
     assert.match(saved[0]['关键词诊断'], /单品共1个，占比群组消耗达到85%/)
     assert.equal((await pool.query('SELECT `关键词钱袋调整` adjustment FROM `运营汇总表` WHERE `商品ID` = ?', ['keyword-promoted']))[0][0].adjustment, '钱袋5:品类主推')
+    const sources = async () => {
+      const result = []
+      for (const table of ['运营主表', '商品主图表', '推广表']) result.push((await pool.query('SELECT * FROM `' + table + '` ORDER BY 1'))[0])
+      return result
+    }
+    const rawBefore = await sources(), jobsBefore = await diagnosisJobs(pool)
+    await assert.rejects(regenerateDiagnoses(async () => { throw new Error('backup failed') }), /backup failed/)
+    assert.deepEqual(await diagnosisJobs(pool), jobsBefore, 'backup failure cannot create a task or replace results')
+    await pool.query("UPDATE `运营汇总表` SET `人群诊断`='旧格式报告', `人群诊断状态`=JSON_SET(`人群诊断状态`, '$.decision.message', '旧格式报告') WHERE `商品ID`='promoted'")
+    const realGetConnection = database.getConnection
+    database.getConnection = async () => {
+      const connection = await realGetConnection.call(database), query = connection.query.bind(connection)
+      connection.query = (...args) => {
+        if (typeof args[0] === 'string' && args[0].startsWith('UPDATE `运营汇总表` s JOIN (')) throw new Error('regeneration write failed')
+        return query(...args)
+      }
+      return connection
+    }
+    try { await assert.rejects(regenerateDiagnoses(async () => {}), /regeneration write failed/) }
+    finally { database.getConnection = realGetConnection }
+    assert.equal((await latest('promoted')).decision.message, '旧格式报告', 'failed regeneration rolls back all displayed results')
+    assert.equal((await diagnosisJobs(pool)).at(-1).mode, 'regenerate')
+    await runPendingDiagnoses()
+    assert.deepEqual(await latest('promoted'), crowd, 'retry honors regeneration mode despite an unexpired diagnosis')
+    let backedUp = false
+    const regenerated = await regenerateDiagnoses(async connection => {
+      assert.equal((await diagnosisJobs(connection)).at(-1).status, 'completed')
+      backedUp = true
+    })
+    assert.equal(backedUp, true)
+    assert.equal(regenerated.statisticsDate, '2026-11-27')
+    assert.deepEqual(await latest('promoted'), crowd)
+    assert.deepEqual(await sources(), rawBefore, 'regeneration cannot change the three source tables')
     await importOperations({ rows: ids.map(id => operation(id, '2026-11-28', '0')), skippedRows: 0 })
     await runPendingDiagnoses()
     for (const channel of ['crowd', 'keyword']) {
@@ -117,7 +150,7 @@ test('bag4 persists own-channel plans, single and group decisions, remaining spe
       assert.equal(updated.groups.length, 1)
     }
     const jobs = await diagnosisJobs(pool)
-    assert.equal(jobs.length, 3)
+    assert.equal(jobs.length, 5)
     assert.equal(jobs.every(job => job.status === 'completed'), true)
     assert.equal((await pool.query('SELECT COUNT(*) count FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN (?, ?)',
       [schema, 'taobao_diagnosis_jobs', 'taobao_diagnosis_results']))[0][0].count, 0)

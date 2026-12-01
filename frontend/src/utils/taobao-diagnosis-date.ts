@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import type { TaobaoProduct } from '../api/taobao'
+import type { TaobaoGalleryProduct } from '../api/taobao'
 import { adjustmentText } from './taobao-filters'
 
 export function yesterdayDiagnosisDate(now = new Date()) {
@@ -20,7 +20,7 @@ export function useYesterdayDiagnosisDate() {
   return date
 }
 
-export function matchesYesterdayAdjustment(product: TaobaoProduct, channel: 'sales' | 'crowd' | 'keyword', value: string, date = yesterdayDiagnosisDate()) {
+export function matchesYesterdayAdjustment(product: TaobaoGalleryProduct, channel: 'sales' | 'crowd' | 'keyword', value: string, date = yesterdayDiagnosisDate()) {
   const diagnosisDate = channel === 'keyword' ? product.keywordDiagnosisDate : product.crowdDiagnosisDate
   const adjustment = channel === 'keyword' ? product.keywordAdjustment : product.crowdAdjustment
   return diagnosisDate === date && Boolean(adjustment?.includes(adjustmentText(value)))

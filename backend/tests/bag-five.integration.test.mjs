@@ -17,7 +17,9 @@ test('bag5 stores independent channel diagnoses, actual seven-day inputs and thr
   const schema = 'operations_bag_five_' + randomUUID().replaceAll('-', '')
   const original = { query: database.query, execute: database.execute, getConnection: database.getConnection, name: config.database.name }
   let pool, created = false
-  const ids = ['normal', 'expensive', 'sum-source', 'exact-cost', 'season', 'low-sales', 'low-spend', 'partial', 'missing-cost', 'zero-previous']
+  const ids = ['normal', 'expensive', 'sum-source', 'exact-cost', 'season', 'low-sales', 'low-spend', 'partial',
+    'missing-cost', 'partial-cart-cost', 'partial-high-cost', 'zero-cart-cost', 'zero-previous',
+    'flat-growth', 'rising-growth', 'falling-growth', 'example-growth']
   const plan = '品类主推A'
   const promotion = (id, date, channel, changes = {}) => promotionColumns.map(column =>
     ({ 商品ID: id, 日期: date, 场景名字: channel === 'crowd' ? '人群推广' : '关键词推广', 计划名字: plan,
@@ -48,12 +50,18 @@ test('bag5 stores independent channel diagnoses, actual seven-day inputs and thr
     await importProductImages({ rows: ids.map(productId => ({ productId, arrivalDate: '2025-01-01',
       productCategory: productId === 'season' ? '半身裙' : '毛衣', taobaoCategory: productId === 'season' ? '半身裙' : '毛衣',
       price: '199', season: '冬季', image: null })), skippedRows: 0 })
-    await importOperations({ rows: ids.map(id => operation(id, '2026-11-20', id === 'zero-previous' ? '0' : '100000')), skippedRows: 0 })
+    const previousAmounts = { 'zero-previous': '0', 'flat-growth': '35000', 'rising-growth': '17500',
+      'falling-growth': '70000', 'example-growth': '109086.35' }
+    await importOperations({ rows: ids.map(id => operation(id, '2026-11-20', previousAmounts[id] ?? '20000')), skippedRows: 0 })
     await runPendingDiagnoses()
     const promotions = [promotion('normal', '2026-11-01', 'crowd', { 计划名字: '品类主推a' }),
       promotion('normal', '2026-11-21', 'crowd', { 花费: '999999', 直接成交金额: '0', 总购物车数: '1', 加购成本: '999999' }),
       promotion('partial', '2026-11-27', 'crowd', { 花费: null }),
       promotion('missing-cost', '2026-11-27', 'crowd', { 总购物车数: null, 加购成本: null }),
+      promotion('partial-cart-cost', '2026-11-27', 'crowd', { 计划名字: '无加购的测款计划', 花费: '9.41', 总购物车数: '0', 加购成本: null }),
+      promotion('partial-high-cost', '2026-11-25', 'crowd', { 花费: '9.41', 总购物车数: '0', 加购成本: null }),
+      promotion('partial-high-cost', '2026-11-27', 'crowd', { 花费: '10.66', 总购物车数: '0', 加购成本: null }),
+      promotion('zero-cart-cost', '2026-11-27', 'crowd', { 花费: '9.41', 总购物车数: '0', 加购成本: null }),
       promotion('sum-source', '2026-11-28', 'crowd', { 计划名字: '另一人群测款计划', 加购成本: '3', 花费: '9999', 总购物车数: '99999' }),
       promotion('sum-source', '2026-11-28', 'keyword', { 计划名字: '另一关键词测款计划', 加购成本: '0.6', 花费: '9999', 总购物车数: '99999' }),
       promotion('normal', '2026-11-28', 'crowd', { 场景名字: '全站推广', 加购成本: '9999' }),
@@ -67,13 +75,17 @@ test('bag5 stores independent channel diagnoses, actual seven-day inputs and thr
       if (id === 'expensive') Object.assign(changes, channel === 'crowd'
         ? { 总购物车数: '200', 加购成本: '7' } : { 总购物车数: '400', 加购成本: '1.75' })
       if (id === 'exact-cost') changes.加购成本 = channel === 'crowd' ? '1' : '0.5'
+      if (id === 'missing-cost') changes.加购成本 = null
+      if (id === 'partial-high-cost' && channel === 'crowd') changes.加购成本 = '192.74'
+      if (id === 'zero-cart-cost' && channel === 'crowd') changes.加购成本 = '0'
       if (id === 'season') Object.assign(changes, { 花费: null, 直接成交金额: null, 总购物车数: null, 加购成本: null })
       promotions.push(promotion(id, date, channel, changes))
     }
     await importPromotion({ rows: promotions, skippedRows: 0 })
     const jobsBefore = (await diagnosisJobs(pool)).length
     assert.equal(jobsBefore, 1, 'promotion and image imports do not add diagnosis tasks')
-    await importOperations({ rows: ids.map(id => operation(id, '2026-11-28', id === 'low-sales' ? '9999.99' : '35000')), skippedRows: 0 })
+    await importOperations({ rows: ids.map(id => operation(id, '2026-11-28',
+      id === 'low-sales' ? '9999.99' : id === 'example-growth' ? '128583.09' : '35000')), skippedRows: 0 })
     await runPendingDiagnoses()
     const firstCrowd = await latest('normal'), firstKeyword = await latest('normal', 'keyword')
     assert.equal(firstCrowd.metrics.planDataStart, '2026-11-21')
@@ -81,7 +93,20 @@ test('bag5 stores independent channel diagnoses, actual seven-day inputs and thr
     assert.equal(firstCrowd.metrics.spend, 1400, 'older than seven days is excluded even for the same plan')
     assert.equal(firstCrowd.metrics.directRoi, 4.1)
     assert.equal(firstKeyword.metrics.directRoi, 11)
-    assert.equal(firstCrowd.metrics.growthRate, .35, 'use current / previous, without subtracting one')
+    assert.equal(firstCrowd.metrics.growthRate, .75, 'use current / previous minus one')
+    for (const channel of ['crowd', 'keyword']) {
+      for (const [id, growth] of [['flat-growth', 0], ['rising-growth', 1], ['falling-growth', -.5]]) {
+        const state = await latest(id, channel)
+        assert.equal(state.metrics.growthRate, growth)
+        assert.match(state.decision.message, new RegExp(`同比${growth * 100}%`))
+        assert.equal(state.decision.action, id === 'falling-growth' ? '💛维持预算' : '💚增加预算',
+          'the diagnosis matrix must use the corrected trend, rather than only changing report text')
+      }
+      const example = await latest('example-growth', channel)
+      assert.equal(example.metrics.growthRate, 128583.09 / 109086.35 - 1)
+      assert.match(example.decision.message, /同比17.87%/)
+      assert.equal(example.decision.message.includes('同比117.87%'), false)
+    }
     assert.equal(firstCrowd.metrics.totalCartCost, 2.5)
     assert.equal(firstKeyword.metrics.totalCartCost, 1)
     assert.equal(firstCrowd.decision.action, '💚增加预算')
@@ -99,6 +124,16 @@ test('bag5 stores independent channel diagnoses, actual seven-day inputs and thr
     assert.equal((await latest('low-spend', 'keyword')).decision.action, '💚增加预算', 'crowd downgrade cannot change keyword advice')
     assert.equal((await latest('partial')).decision.status, 'missing-data')
     assert.equal((await latest('missing-cost')).decision.status, 'missing-data')
+    for (const channel of ['crowd', 'keyword']) assert.equal((await latest('missing-cost', channel)).metrics.totalCartCost, null)
+    const partialCost = await latest('partial-cart-cost'), partialHighCost = await latest('partial-high-cost'), zeroCost = await latest('zero-cart-cost')
+    assert.equal(partialCost.metrics.totalCartCost, 2.5, 'NULL cost in another plan cannot erase the existing valid scene sum')
+    assert.equal(partialCost.decision.action, '💚增加预算')
+    assert.equal(partialHighCost.metrics.totalCartCost, 192.74, 'two zero-cart records with NULL costs do not block diagnosis')
+    assert.equal(partialHighCost.decision.status, 'completed')
+    assert.equal(partialHighCost.decision.action, '🤎优化价格')
+    assert.equal(partialHighCost.nextDueOn, '2026-12-01')
+    assert.equal(zeroCost.metrics.totalCartCost, 0, 'a valid zero plus NULL remains zero, unlike an entirely missing sum')
+    assert.equal(zeroCost.decision.action, '💚增加预算')
     const summedCrowd = await latest('sum-source'), summedKeyword = await latest('sum-source', 'keyword')
     assert.equal(summedCrowd.metrics.totalCartCost, 5.5, 'sum raw cost values across all plans of the same product and scene')
     assert.equal(summedKeyword.metrics.totalCartCost, 1.6, 'keyword costs are not mixed with crowd costs')

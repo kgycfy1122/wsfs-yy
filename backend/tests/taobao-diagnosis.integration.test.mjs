@@ -104,7 +104,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
       assert.equal(multiplePlans['关键词钱袋'], '4：常规动销')
       assert.equal(multiplePlans['关键词调整'], '💚增加预算')
       assert.equal(multiplePlans['关键词钱袋调整'], null)
-      assert.match(multiplePlans['关键词诊断'], /近7日直接ROI 16，/)
+      assert.match(multiplePlans['关键词诊断'], /近7日ROI 16，/)
       assert.equal((await summary('3')), undefined, 'image-only products are never added to the summary')
       const connection = await isolated.getConnection()
       try {
@@ -112,7 +112,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
         const products = buildTaobaoProducts(raw.rows, raw.promotions, raw.asOf)
         await attachDiagnosisResults(connection, products)
         assert.equal(products.find((product) => product.id === '1').crowdAdjustment, '💚增加预算')
-        assert.match(products.find((product) => product.id === '1').crowdDiagnosis, /近7日直接ROI 8，/)
+        assert.match(products.find((product) => product.id === '1').crowdDiagnosis, /近7日ROI 8，/)
         assert.equal(products.find((product) => product.id === '1').crowdDiagnosisDate, '2026-11-27')
         assert.equal(products.find((product) => product.id === '1').crowdBag, '钱袋4:常规动销')
         assert.equal(products.find((product) => product.id === '1').crowdBagEnteredOn, '2026-11-27')

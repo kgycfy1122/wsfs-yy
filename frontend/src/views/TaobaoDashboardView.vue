@@ -1,5 +1,5 @@
 <script setup lang='ts'>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue'
 import type { CSSProperties } from 'vue'
 import { RefreshCw } from '@lucide/vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
@@ -9,7 +9,7 @@ import AppSelect from '../components/AppSelect.vue'
 import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoProductCard from '../components/TaobaoProductCard.vue'
 import TaobaoTrendChart, { type TaobaoTrendPoint } from '../components/TaobaoTrendChart.vue'
-import { getTaobaoDashboard, refreshTaobaoDashboard, type TaobaoDashboardResponse, type PromotionRange, type SalesPeriod, type TaobaoProduct } from '../api/taobao'
+import { getTaobaoDashboard, refreshTaobaoDashboard, type TaobaoDashboardResponse, type PromotionRange, type SalesPeriod, type TaobaoGalleryProduct } from '../api/taobao'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
 import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
 import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
@@ -35,7 +35,7 @@ const dimensionDraft = reactive<DimensionFilterDraft>(emptyDimensionFilters())
 const dimensionError = ref('')
 const chartPage = ref(0)
 const pageSize = ref(12)
-const products = ref<TaobaoProduct[]>([])
+const products = shallowRef<TaobaoGalleryProduct[]>([])
 const totalCount = ref(0)
 const linkedCount = ref(0)
 const truncated = ref(false)
@@ -286,7 +286,7 @@ const footerCount = computed(() => `${compactCount(sellingCount.value)} / ${comp
 function unique(values: Array<string | null>) {
   return [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
 }
-function uniqueProductIds(rows: TaobaoProduct[]) {
+function uniqueProductIds(rows: TaobaoGalleryProduct[]) {
   const seen = new Set<string>()
   return rows.filter((row) => {
     if (seen.has(row.id)) return false
@@ -314,10 +314,10 @@ function percent(value: number | null, digits = 1) { return value === null ? '�
 function dateValue(value: string | null) { return value?.slice(0, 10) ?? '' }
 function yearOf(value: string | null) { return dateValue(value).slice(0, 4) }
 function seasonName(value: string | null) { return value?.match(/[春夏秋冬]/)?.[0] ?? '' }
-function matchesPromotionAdjustment(product: TaobaoProduct, value: string) {
+function matchesPromotionAdjustment(product: TaobaoGalleryProduct, value: string) {
   return matchesYesterdayAdjustment(product, galleryMetricTab.value, value, yesterdayDiagnosis.value)
 }
-function promotionTotals(rows: TaobaoProduct[], channel: 'crowd' | 'keyword', range: PromotionRange) {
+function promotionTotals(rows: TaobaoGalleryProduct[], channel: 'crowd' | 'keyword', range: PromotionRange) {
   const items = uniqueProductIds(rows).map((product) => product.promotions[range][channel])
   return {
     spend: sum(items.map((item) => item.spend)),
@@ -326,14 +326,14 @@ function promotionTotals(rows: TaobaoProduct[], channel: 'crowd' | 'keyword', ra
     clicks: sum(items.map((item) => item.clicks)),
   }
 }
-function addSalesToPoint(point: TaobaoTrendPoint, product: TaobaoProduct) {
+function addSalesToPoint(point: TaobaoTrendPoint, product: TaobaoGalleryProduct) {
   point.primary += product.sales[period.value].revenue ?? 0
   point.secondary += product.sales[period.value].promotionCost ?? 0
 }
 function finishPoint(point: TaobaoTrendPoint): TaobaoTrendPoint {
   return { ...point, roi: point.secondary > 0 ? point.primary / point.secondary : 0 }
 }
-function aggregateSales(rows: TaobaoProduct[], labelOf: (product: TaobaoProduct) => string) {
+function aggregateSales(rows: TaobaoGalleryProduct[], labelOf: (product: TaobaoGalleryProduct) => string) {
   const map = new Map<string, TaobaoTrendPoint>()
   for (const product of uniqueProductIds(rows)) {
     const label = labelOf(product)
@@ -676,7 +676,7 @@ onBeforeUnmount(() => {
         <div v-if='galleryMetricTab !== "sales"' class='adjustment-filter' aria-label='推广调整建议'>
           <button v-for='option in adjustmentOptions' :key='option.value' type='button' :aria-pressed='adAdjustments.includes(option.value)' :aria-label='`${option.label}，${adjustmentCounts[option.value]}款商品`' :class='{ active: adAdjustments.includes(option.value) }' @click='adAdjustments = toggleValue(adAdjustments, option.value)' :title='`${option.label}：${adjustmentCounts[option.value]}款商品`'>
             <span aria-hidden='true'>{{ option.value.match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] }}</span>
-            <span class='adjustment-count'>{{ adjustmentCounts[option.value]?.toLocaleString('zh-CN') }}</span>
+            <span class='adjustment-label'>{{ option.label }}</span>
           </button>
         </div>
         </Teleport>
@@ -769,7 +769,7 @@ onBeforeUnmount(() => {
 .adjustment-filter { display: flex; flex-wrap: wrap; gap: 4px; }
 .adjustment-filter button { display: inline-flex; min-height: 26px; align-items: center; gap: 3px; padding: 0 7px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font-size: 9px; }
 .adjustment-filter button.active { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
-.adjustment-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.adjustment-label { white-space: nowrap; }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 302px)); justify-content: space-between; gap: 12px 10px; }
 .gallery-sentinel { min-height: 28px; display: grid; place-items: center; color: var(--on-surface-subtle); font-size: 10px; }
 .truncated-note { margin: 10px 0 0; color: var(--on-surface-subtle); font-size: 10px; text-align: center; }

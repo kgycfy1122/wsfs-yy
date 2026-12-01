@@ -33,6 +33,8 @@ const nextSteps = [
 
 const operatingScenarios = [
   { label: '淘宝运营看板', path: '/taobao' },
+  { label: '库存监控', path: '/inventory' },
+  { label: '企业规划', path: '/enterprise-planning' },
 ]
 </script>
 
@@ -106,5 +108,11 @@ const operatingScenarios = [
   border-radius: 999px;
   font-size: 12px;
   white-space: nowrap;
+  transition: color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.scenario-chip:hover {
+  color: #076b64;
+  border-color: #0f8e84;
 }
 </style>

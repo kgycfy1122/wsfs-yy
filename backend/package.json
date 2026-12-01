@@ -8,10 +8,12 @@
     "test": "npm run build && node --test --test-concurrency=1 tests/*.test.mjs",
     "start": "node dist/server.js",
     "migrate": "tsx src/migrate.ts",
+    "import:enterprise-planning": "tsx src/import-enterprise-planning.ts",
     "import:taobao-selected": "tsx src/import-taobao-selected.ts",
     "import:taobao-source": "tsx src/import-taobao-source.ts",
     "import:taobao-base": "tsx src/import-taobao-base.ts",
-    "import:taobao-images": "tsx src/import-taobao-images.ts"
+    "import:taobao-images": "tsx src/import-taobao-images.ts",
+    "sync:inventory": "tsx src/sync-jushuitan-inventory.ts"
   },
   "dependencies": {
     "argon2": "^0.45.2",

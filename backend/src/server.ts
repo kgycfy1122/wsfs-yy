@@ -4,6 +4,7 @@ import { database } from './db.js'
 import { redisClient } from './redis.js'
 import { startTaobaoCache } from './taobao-cache.js'
 import { startTaobaoDiagnoses } from './taobao-diagnosis-store.js'
+import { startJushuitanInventorySync } from './jushuitan-inventory-runtime.js'
 
 async function start() {
   await redisClient.connect()
@@ -11,6 +12,7 @@ async function start() {
   await redisClient.ping()
   const stopTaobaoCache = startTaobaoCache()
   const stopTaobaoDiagnoses = startTaobaoDiagnoses()
+  const stopInventorySync = startJushuitanInventorySync()
 
   const server = app.listen(config.apiPort, config.apiHost, () => {
     console.log(`API listening at http://${config.apiHost}:${config.apiPort}`)
@@ -18,7 +20,9 @@ async function start() {
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}; closing API server.`)
+    const inventoryStopped = stopInventorySync()
     server.close(async (error) => {
+      await inventoryStopped
       await stopTaobaoDiagnoses()
       await stopTaobaoCache()
       await Promise.allSettled([database.end(), redisClient.quit()])

@@ -46,7 +46,7 @@ let assistantRequestId = 0
 
 const canManageUsers = computed(() => currentUser.value?.role === 'admin' || currentUser.value?.role === 'super_admin')
 const navigationGroups = computed(() => [
-  { label: '工作台', items: [{ label: '运营中心', path: '/' }, { label: '库存中心', path: '/inventory' }] },
+  { label: '工作台', items: [{ label: '运营中心', path: '/' }] },
   {
     label: '经营管理',
     items: [
@@ -62,6 +62,9 @@ const searchableItems = computed(() => [
     group.items.map((item) => ({ ...item, group: group.label })),
   ),
   { label: '淘宝运营看板', path: '/taobao', group: '运营中心场景' },
+  { label: '库存监控', path: '/inventory', group: '运营中心场景' },
+  { label: '企业规划', path: '/enterprise-planning', group: '运营中心场景' },
+  { label: '下单看板', path: '/inventory/orders', group: '库存监控场景' },
 ])
 
 const currentGroup = computed(
@@ -425,7 +428,7 @@ onBeforeUnmount(() => {
 
 <template>
   <RouterView v-if='isAuthLayout' />
-  <div v-else class='app-shell' :class='{ "sidebar-is-hidden": !sidebarVisible }'>
+  <div v-else class='app-shell' :class='{ "sidebar-is-hidden": !sidebarVisible, "planning-layout": route.name === "enterprise-planning" }'>
     <header class='site-header'>
       <div class='site-header-start'>
         <button
@@ -585,7 +588,7 @@ onBeforeUnmount(() => {
         />
       </aside>
 
-      <main class='main-content' :class='{ "main-content--scrollbar-hidden": route.name === "taobao-product-detail" }'>
+      <main class='main-content' :class='{ "main-content--scrollbar-hidden": route.name === "taobao-product-detail", "main-content--planning": route.name === "enterprise-planning" }'>
         <nav class='breadcrumbs page-breadcrumbs' aria-label='当前位置'>
           <span class='breadcrumb-group'>{{ currentGroup }}</span>
           <span class='breadcrumb-separator' aria-hidden='true'>›</span>

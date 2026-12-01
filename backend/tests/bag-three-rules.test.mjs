@@ -4,7 +4,7 @@ import { evaluateDiagnosis, diagnoseOnImport, diagnosisActions as A } from '../d
 
 const main = (changes = {}) => ({ channel: 'crowd', asOf: '2026-12-10', plans: ['冬季人群新品主推'],
   category: '毛衣', season: '冬季', arrivalDate: '2026-12-01', planDataStart: '2026-12-07',
-  sales: 15000, previousSales: 300000, growthRate: .05, visitors: 1000,
+  sales: 15000, previousSales: 15000 / 1.05, growthRate: .05, visitors: 1000,
   spend: 100, directRevenue: 800, directCarts: 10, carts: 20, new7Sales: 2000, ...changes })
 const matrix = [
   [A.stop, A.stop, A.stop, A.stop], [A.stop, A.decrease, A.decrease, A.price], [A.stop, A.decrease, A.price, A.price],

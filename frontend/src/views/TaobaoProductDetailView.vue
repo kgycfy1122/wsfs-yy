@@ -1,12 +1,13 @@
 <script setup lang='ts'>
-import { computed, onMounted, reactive, ref, toRefs, watch } from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppDateRange from '../components/AppDateRange.vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppMultiSelect from '../components/AppMultiSelect.vue'
 import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
-import { getTaobaoDashboard, getTaobaoProduct, type PromotionRange, type SalesPeriod, type TaobaoProduct } from '../api/taobao'
+import AppVirtualList from '../components/AppVirtualList.vue'
+import { getTaobaoDashboard, getTaobaoProduct, type PromotionRange, type SalesPeriod, type TaobaoProduct, type TaobaoGalleryProduct } from '../api/taobao'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
 import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
 import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
@@ -28,8 +29,8 @@ const {
   level: levelFilter, arrivalDate, arrivalFrom, arrivalTo, adPlanFilter: planFilter, sortBy, sortOrder,
   keyword: productQuery, adAdjustments,
 } = toRefs(galleryState)
-const product = ref<TaobaoProduct | null>(null)
-const products = ref<TaobaoProduct[]>([])
+const product = shallowRef<TaobaoProduct | null>(null)
+const products = shallowRef<TaobaoGalleryProduct[]>([])
 const loading = ref(true)
 const listLoading = ref(true)
 const errorMessage = ref('')
@@ -151,17 +152,16 @@ function safeExternalUrl(value: string | null) {
 }
 
 
-function matchesPromotionAdjustment(item: TaobaoProduct, value: string) {
+function matchesPromotionAdjustment(item: TaobaoGalleryProduct, value: string) {
   return matchesYesterdayAdjustment(item, metricView.value, value, yesterdayDiagnosis.value)
 }
 
-function diagnosisMark(item: TaobaoProduct, channel: 'crowd' | 'keyword') {
+function diagnosisAdjustment(item: TaobaoGalleryProduct, channel: 'crowd' | 'keyword') {
   const adjustment = channel === 'crowd' ? item.crowdAdjustment : item.keywordAdjustment
   const diagnosis = channel === 'crowd' ? item.crowdDiagnosis : item.keywordDiagnosis
-  for (const value of [adjustment, diagnosis]) {
-    const mark = value?.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0]
-    if (mark) return mark
-  }
+  if (adjustment?.trim()) return adjustment.trim()
+  const mark = diagnosis?.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0]
+  if (mark) return adjustmentOptions.find((option) => option.value.startsWith(mark))?.value ?? mark
   return ''
 }
 
@@ -290,7 +290,7 @@ onMounted(() => { void loadProducts() })
       <div v-if='metricView !== "sales"' class='adjustment-filter' aria-label='推广调整建议'>
         <button v-for='option in adjustmentOptions' :key='option.value' type='button' :aria-pressed='adAdjustments.includes(option.value)' :aria-label='`${option.label}，${adjustmentCounts[option.value]}款商品`' :class='{ active: adAdjustments.includes(option.value) }' :title='`${option.label}：${adjustmentCounts[option.value]}款商品`' @click='adAdjustments = toggleValue(adAdjustments, option.value)'>
           <span aria-hidden='true'>{{ option.value.match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] }}</span>
-          <span class='adjustment-count'>{{ adjustmentCounts[option.value]?.toLocaleString('zh-CN') }}</span>
+          <span class='adjustment-label'>{{ option.label }}</span>
         </button>
       </div>
       </div>
@@ -322,8 +322,9 @@ onMounted(() => { void loadProducts() })
         <p v-if='listLoading' class='rail-state'>正在读取商品列表…</p>
         <p v-else-if='listError' class='rail-state rail-error' :title='listError'>列表读取失败</p>
         <p v-else-if='filteredProducts.length === 0' class='rail-state'>没有匹配的商品</p>
-        <div v-else class='product-list'>
-          <button v-for='item in filteredProducts' :key='item.recordId' type='button' class='product-row' :class='{ selected: item.recordId === product?.recordId }' :aria-current='item.recordId === product?.recordId ? "true" : undefined' @click='selectProduct(item.recordId)'>
+        <AppVirtualList v-else class='product-list' :items='filteredProducts' :item-key='(item) => item.recordId' :active-key='product?.recordId' :item-size='108' :horizontal-item-size='236'>
+          <template #default='{ item }'>
+          <button type='button' class='product-row' :class='{ selected: item.recordId === product?.recordId }' :aria-current='item.recordId === product?.recordId ? "true" : undefined' @click='selectProduct(item.recordId)'>
             <span class='product-thumb'>
               <img v-if='item.imageUrl' :src='item.imageUrl' :alt='item.name' loading='lazy' />
               <span v-else aria-hidden='true'>淘</span>
@@ -331,12 +332,12 @@ onMounted(() => { void loadProducts() })
             <span class='product-row-content'>
               <span class='product-row-diagnosis'>
                 <span class='product-row-label'>人群</span>
-                <span class='product-row-mark' :title='item.crowdAdjustment || "暂无调整建议"' aria-hidden='true'>{{ diagnosisMark(item, 'crowd') }}</span>
+                <span class='product-row-mark' :title='item.crowdAdjustment || "暂无调整建议"'>{{ diagnosisAdjustment(item, 'crowd') }}</span>
                 <span class='product-row-result' :title='item.crowdDiagnosis || "暂无诊断"'>{{ item.crowdDiagnosis || '暂无诊断' }}</span>
               </span>
               <span class='product-row-diagnosis'>
                 <span class='product-row-label'>关键词</span>
-                <span class='product-row-mark' :title='item.keywordAdjustment || "暂无调整建议"' aria-hidden='true'>{{ diagnosisMark(item, 'keyword') }}</span>
+                <span class='product-row-mark' :title='item.keywordAdjustment || "暂无调整建议"'>{{ diagnosisAdjustment(item, 'keyword') }}</span>
                 <span class='product-row-result' :title='item.keywordDiagnosis || "暂无诊断"'>{{ item.keywordDiagnosis || '暂无诊断' }}</span>
               </span>
               <span class='product-row-footer'>
@@ -345,7 +346,8 @@ onMounted(() => { void loadProducts() })
               </span>
             </span>
           </button>
-        </div>
+          </template>
+        </AppVirtualList>
       </aside>
 
       <section class='product-browser' aria-label='商品页面'>
@@ -389,7 +391,7 @@ onMounted(() => { void loadProducts() })
 .adjustment-filter { display: flex; flex-wrap: wrap; gap: 4px; }
 .adjustment-filter button { display: inline-flex; min-height: 26px; align-items: center; gap: 3px; padding: 0 7px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font-size: 9px; }
 .adjustment-filter button.active { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
-.adjustment-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.adjustment-label { white-space: nowrap; }
 .product-search { display: flex; width: 160px; height: 28px; flex: 0 1 160px; align-items: center; gap: 7px; padding: 0 9px; background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; }
 .search-glyph { position: relative; width: 12px; height: 12px; flex: 0 0 12px; border: 1px solid var(--on-surface-subtle); border-radius: 50%; }
 .search-glyph::after { position: absolute; right: -4px; bottom: -3px; width: 5px; height: 1px; background: var(--on-surface-subtle); content: ''; transform: rotate(45deg); }
@@ -406,16 +408,16 @@ onMounted(() => { void loadProducts() })
 .return-link, .rail-heading > span { color: var(--on-surface-muted); font-size: 10px; }
 .return-link:hover { color: var(--primary); }
 .product-list { min-height: 0; flex: 1 1 auto; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--divider) transparent; }
-.product-row { display: flex; width: 100%; min-height: 88px; align-items: stretch; gap: 8px; padding: 7px; color: var(--on-surface); background: transparent; border: 0; border-bottom: 1px solid var(--divider-subtle); cursor: pointer; text-align: left; }
+.product-row { display: flex; width: 100%; height: 100%; align-items: stretch; gap: 8px; padding: 7px; color: var(--on-surface); background: transparent; border: 0; border-bottom: 1px solid var(--divider-subtle); cursor: pointer; text-align: left; }
 .product-row:hover { background: var(--surface-alt); }
 .product-row.selected { background: var(--primary-soft); box-shadow: inset 2px 0 var(--primary); }
 .product-thumb { display: grid; width: 48px; height: 68px; flex: 0 0 48px; place-items: center; overflow: hidden; color: var(--on-surface-muted); background: var(--surface-alt); border: 1px solid var(--divider-subtle); border-radius: 5px; font-size: 11px; }
 .product-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .product-row-content { display: grid; min-width: 0; flex: 1; align-content: start; gap: 4px; }
-.product-row-diagnosis { display: grid; min-width: 0; grid-template-columns: 27px 13px minmax(0, 1fr); align-items: start; gap: 4px; font-size: 9px; line-height: 13px; }
+.product-row-diagnosis { display: grid; min-width: 0; grid-template-columns: 27px max-content minmax(0, 1fr); align-items: start; gap: 4px; font-size: 9px; line-height: 13px; }
 .product-row-label { color: var(--on-surface-subtle); font-weight: 400; }
 .product-row-diagnosis > .product-row-label { text-align: right; }
-.product-row-mark { min-width: 0; font-size: 11px; line-height: 13px; text-align: center; }
+.product-row-mark { min-width: 0; font-size: 9px; line-height: 13px; text-align: center; white-space: nowrap; }
 .product-row-result { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--on-surface); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .product-row-footer { display: flex; min-width: 0; flex-wrap: wrap; gap: 2px 7px; margin-top: 1px; color: var(--on-surface-muted); font-size: 8px; line-height: 12px; }
 .product-row-footer > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

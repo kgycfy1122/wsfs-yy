@@ -1,7 +1,7 @@
 import type { HistoryState, LocationQuery } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, reactive, watch } from 'vue'
-import type { PromotionRange, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import type { PromotionRange, SalesPeriod, TaobaoGalleryProduct } from '../api/taobao'
 import { taobaoPromotionMetrics, taobaoPromotionRoi } from './taobao-metrics'
 import { matchesTaobaoPlan } from './taobao-plans'
 import { adjustmentText, spuStatusValue, taobaoSortOptions, withinRange } from './taobao-filters'
@@ -152,12 +152,12 @@ export function taobaoDetailTab(tab: TaobaoMetricTab) {
   return tab === 'sales' ? 'detail' : tab
 }
 
-export function matchesTaobaoAdjustment(product: TaobaoProduct, tab: TaobaoMetricTab, value: string) {
+export function matchesTaobaoAdjustment(product: TaobaoGalleryProduct, tab: TaobaoMetricTab, value: string) {
   const adjustment = tab === 'keyword' ? product.keywordAdjustment : product.crowdAdjustment
   return Boolean(adjustment?.includes(adjustmentText(value)))
 }
 
-export function matchesTaobaoOverview(product: TaobaoProduct, state: TaobaoGalleryState) {
+export function matchesTaobaoOverview(product: TaobaoGalleryProduct, state: TaobaoGalleryState) {
   const date = product.arrivalDate?.slice(0, 10) ?? ''
   if (state.selectedCategories.length && !state.selectedCategories.includes(product.category || '未分类')) return false
   if (state.season && product.season?.match(/[春夏秋冬]/)?.[0] !== state.season) return false
@@ -169,13 +169,13 @@ export function matchesTaobaoOverview(product: TaobaoProduct, state: TaobaoGalle
   return matchesTaobaoPlan(product, state.planFilter)
 }
 
-export function matchesTaobaoDimensions(product: TaobaoProduct, state: TaobaoDimensionFilters) {
+export function matchesTaobaoDimensions(product: TaobaoGalleryProduct, state: TaobaoDimensionFilters) {
   if (state.cooperations.length && !state.cooperations.includes(product.cooperationLevel?.trim() || '__none__')) return false
   if (state.spuStatuses.length && !state.spuStatuses.includes(spuStatusValue(product.spuOperationStatus))) return false
   return !state.diagnosisStatuses.length || state.diagnosisStatuses.some((value) => matchesTaobaoAdjustment(product, state.diagnosisTab, value))
 }
 
-export function matchesTaobaoGalleryBase(product: TaobaoProduct, state: TaobaoGalleryState, includeRanges = true) {
+export function matchesTaobaoGalleryBase(product: TaobaoGalleryProduct, state: TaobaoGalleryState, includeRanges = true) {
   if (hiddenTaobaoCategories.has(product.category ?? '')) return false
   if (!matchesTaobaoPlan(product, state.adPlanFilter)) return false
   const query = state.keyword.trim().toLocaleLowerCase()
@@ -187,7 +187,7 @@ export function matchesTaobaoGalleryBase(product: TaobaoProduct, state: TaobaoGa
     && withinRange(promotion, state.minPromotion, state.maxPromotion)
 }
 
-export function taobaoDimensionScope(products: TaobaoProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
+export function taobaoDimensionScope(products: TaobaoGalleryProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
   return products.filter((product) => matchesTaobaoOverview(product, state)
     && matchesTaobaoGalleryBase(product, state, false)
     && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesYesterdayAdjustment(product, state.galleryMetricTab, value, diagnosisDate))))
@@ -197,7 +197,7 @@ function ratio(numerator: number | null, denominator: number | null) {
   return numerator !== null && denominator !== null && denominator > 0 ? numerator / denominator : null
 }
 
-export function taobaoProductSortValue(product: TaobaoProduct, state: TaobaoGalleryState) {
+export function taobaoProductSortValue(product: TaobaoGalleryProduct, state: TaobaoGalleryState) {
   if (state.galleryMetricTab === 'sales') {
     const item = product.sales[state.period]
     if (state.sortBy === 'rankChange') return product.rankChange
@@ -216,7 +216,7 @@ export function taobaoProductSortValue(product: TaobaoProduct, state: TaobaoGall
   return metric.spend
 }
 
-export function filterTaobaoGalleryProducts(products: TaobaoProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
+export function filterTaobaoGalleryProducts(products: TaobaoGalleryProduct[], state: TaobaoGalleryState, diagnosisDate = yesterdayDiagnosisDate()) {
   const rows = products.filter((product) => matchesTaobaoOverview(product, state)
     && matchesTaobaoDimensions(product, state) && matchesTaobaoGalleryBase(product, state)
     && (!state.adAdjustments.length || state.adAdjustments.some((value) => matchesYesterdayAdjustment(product, state.galleryMetricTab, value, diagnosisDate))))

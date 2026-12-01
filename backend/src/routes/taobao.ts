@@ -2,8 +2,10 @@ import { Router, type RequestHandler } from 'express'
 import { requireActiveUser } from '../middleware/require-active-user.js'
 import { requireAllowedOrigin } from '../middleware/origin.js'
 import { refreshTaobaoDashboard, taobaoCache } from '../taobao-cache.js'
+import { createTaobaoResponder } from '../taobao-response.js'
 
 const router = Router()
+const sendDashboard = createTaobaoResponder()
 
 router.use(requireActiveUser)
 router.use((_request, response, next) => {
@@ -11,12 +13,12 @@ router.use((_request, response, next) => {
   next()
 })
 
-router.get('/dashboard', (async (_request, response, next) => {
-  try { response.json(await taobaoCache.get()) } catch (error) { next(error) }
+router.get('/dashboard', (async (request, response, next) => {
+  try { await sendDashboard(request, response, await taobaoCache.get()) } catch (error) { next(error) }
 }) as RequestHandler)
 
-router.post('/dashboard/refresh', requireAllowedOrigin, (async (_request, response, next) => {
-  try { response.json(await refreshTaobaoDashboard()) } catch (error) { next(error) }
+router.post('/dashboard/refresh', requireAllowedOrigin, (async (request, response, next) => {
+  try { await sendDashboard(request, response, await refreshTaobaoDashboard()) } catch (error) { next(error) }
 }) as RequestHandler)
 
 router.get('/products/:recordId', (async (request, response, next) => {

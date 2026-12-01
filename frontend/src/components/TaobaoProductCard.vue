@@ -2,11 +2,11 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { HistoryState } from 'vue-router'
-import type { PromotionRange, PromotionWindow, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import type { PromotionRange, PromotionWindow, SalesPeriod, TaobaoGalleryProduct } from '../api/taobao'
 import { taobaoPromotionRoi } from '../utils/taobao-metrics'
 
 const props = defineProps<{
-  product: TaobaoProduct
+  product: TaobaoGalleryProduct
   period: SalesPeriod
   promotionRange: PromotionRange
   promotionWindow?: PromotionWindow
@@ -33,10 +33,10 @@ const facts = computed(() => [
   { label: '季节', value: props.product.season || '—' },
   { label: '类目', value: props.product.category || '—' },
   { label: 'SPU运营状态', value: props.product.spuOperationStatus || '—' },
-  { label: '排名升跌', value: signed(props.product.rankChange), tone: tone(props.product.rankChange) },
-  { label: '销售升跌', value: percent(props.product.salesChange, 0), tone: tone(props.product.salesChange) },
-  { label: '人群调整', value: leadingMark(props.product.crowdAdjustment) },
-  { label: '关键词调整', value: leadingMark(props.product.keywordAdjustment) },
+  { label: '排名升跌', value: `排名：${signed(props.product.rankChange)}`, tone: tone(props.product.rankChange) },
+  { label: '销售升跌', value: `销售：${percent(props.product.salesChange, 0)}`, tone: tone(props.product.salesChange) },
+  { label: '人群调整', value: props.product.crowdAdjustment?.trim() || '—' },
+  { label: '关键词调整', value: props.product.keywordAdjustment?.trim() || '—' },
   { label: '合作等级', value: props.product.cooperationLevel || '—' },
 ])
 const salesHero = computed(() => [
@@ -116,9 +116,6 @@ function signed(value: number | null) {
 function tone(value: number | null) {
   return value === null || value === 0 ? '' : value > 0 ? 'positive' : 'negative'
 }
-function leadingMark(value: string | null) {
-  return value?.trim().match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] ?? '—'
-}
 async function copyValue(event: MouseEvent, value: string, key: string) {
   event.preventDefault()
   event.stopPropagation()
@@ -191,7 +188,7 @@ async function copyValue(event: MouseEvent, value: string, key: string) {
 .product-card:hover .product-image img { transform: scale(1.189); }
 .product-image-empty { display: grid; width: 100%; height: 100%; align-content: center; justify-items: center; gap: 8px; color: var(--on-surface-muted); font-size: 11px; }
 .product-image-empty span:first-child { display: grid; width: 42px; height: 42px; place-items: center; color: var(--on-primary); background: var(--primary); border-radius: 10px; font-size: 16px; font-weight: 650; }
-.product-image-facts { position: absolute; top: 3.5%; right: 3%; bottom: 3.5%; display: flex; width: min(70px, calc(100% - 8px)); flex-direction: column; align-items: flex-end; justify-content: space-between; gap: clamp(0px, 0.7cqw, 2px); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.product-image-facts { position: absolute; top: 3.5%; right: 3%; bottom: 3.5%; display: flex; width: max-content; max-width: calc(100% - 8px); flex-direction: column; align-items: flex-end; justify-content: space-between; gap: clamp(0px, 0.7cqw, 2px); margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .product-image-facts li { max-width: 100%; overflow: hidden; color: #fff; font-size: clamp(8px, 3.6cqw, 11px); font-weight: 750; line-height: 1.35; text-align: center; text-overflow: ellipsis; text-shadow: 0 1px 3px rgb(0 0 0 / 70%); white-space: nowrap; }
 .product-image-facts li.positive { color: #b9edc6; }
 .product-image-facts li.negative { color: #ffc8c0; }

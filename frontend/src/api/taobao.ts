@@ -139,8 +139,12 @@ export interface TaobaoProduct {
   refreshedAt: string | null
 }
 
+export type TaobaoGalleryProduct = Omit<TaobaoProduct,
+  'inventory' | 'businessConsult' | 'operation' | 'taobaoUrl' | 'backendEditUrl' |
+  'crowdPlanUrl' | 'keywordPlanUrl' | 'pricing' | 'designSellingPoint' | 'designCategory'>
+
 export interface TaobaoDashboardResponse {
-  products: TaobaoProduct[]
+  products: TaobaoGalleryProduct[]
   totalCount: number
   linkedCount: number
   truncated: boolean
@@ -149,11 +153,11 @@ export interface TaobaoDashboardResponse {
 }
 
 export function getTaobaoDashboard(): Promise<TaobaoDashboardResponse> {
-  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard')
+  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard?view=gallery')
 }
 
 export function refreshTaobaoDashboard(): Promise<TaobaoDashboardResponse> {
-  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard/refresh', { method: 'POST' })
+  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard/refresh?view=gallery', { method: 'POST' })
 }
 
 export function getTaobaoProduct(recordId: string): Promise<{ product: TaobaoProduct }> {

@@ -10,12 +10,13 @@ export interface DiagnosisJob extends RowDataPacket {
   statistics_date: string
   status: string
   attempts: number
+  mode?: 'import' | 'regenerate' | null
 }
 
 const taskColumns = `id CHAR(36) PATH '$.id', sequence_number BIGINT PATH '$.sequence_number',
   upload_id CHAR(36) PATH '$.upload_id' NULL ON EMPTY,
   statistics_date CHAR(10) PATH '$.statistics_date', status VARCHAR(24) PATH '$.status',
-  attempts INT PATH '$.attempts'`
+  attempts INT PATH '$.attempts', mode VARCHAR(24) PATH '$.mode' NULL ON EMPTY`
 const lockName = () => `taobao-diagnosis:${config.database.name}`.slice(0, 64)
 
 export async function acquireDiagnosisLock(connection: PoolConnection, timeout = 30) {
@@ -29,23 +30,24 @@ export async function releaseDiagnosisLock(connection: PoolConnection) {
 
 export async function readDiagnosisJobs(connection: PoolConnection) {
   const [jobs] = await connection.query<DiagnosisJob[]>(`SELECT * FROM (SELECT DISTINCT j.id,
-    CAST(j.sequence_number AS CHAR) AS sequence_number, j.upload_id, j.statistics_date, j.status, j.attempts
+    CAST(j.sequence_number AS CHAR) AS sequence_number, j.upload_id, j.statistics_date, j.status, j.attempts, j.mode
     FROM \`运营汇总表\` s JOIN JSON_TABLE(COALESCE(s.\`诊断任务记录\`, JSON_ARRAY()), '$[*]'
       COLUMNS (${taskColumns})) j ON TRUE) tasks ORDER BY CAST(sequence_number AS UNSIGNED)`)
   return jobs
 }
 
-export async function appendDiagnosisJob(connection: PoolConnection, uploadId?: string) {
+export async function appendDiagnosisJob(connection: PoolConnection, uploadId?: string, mode: 'import' | 'regenerate' = 'import') {
   const [dates] = await connection.query<RowDataPacket[]>('SELECT CAST(MAX(`统计日期`) AS CHAR) AS as_of FROM `运营主表`')
   if (!dates[0]?.as_of) return
   const jobs = await readDiagnosisJobs(connection)
   const sequence = jobs.reduce((max, job) => BigInt(job.sequence_number) > max ? BigInt(job.sequence_number) : max, 0n) + 1n
   const now = new Date().toISOString()
   const job = { id: randomUUID(), sequence_number: sequence.toString(), upload_id: uploadId ?? null,
-    statistics_date: dates[0].as_of, status: 'pending', attempts: 0,
+    statistics_date: dates[0].as_of, status: 'pending', attempts: 0, mode,
     created_at: now, updated_at: now, summary: null, error_message: null, crowd: null, keyword: null }
   await connection.query(`UPDATE \`运营汇总表\` SET \`诊断任务记录\` =
     JSON_ARRAY_APPEND(COALESCE(\`诊断任务记录\`, JSON_ARRAY()), '$', CAST(? AS JSON))`, [JSON.stringify(job)])
+  return job
 }
 
 export async function updateDiagnosisJob(connection: PoolConnection, id: string, values: Record<string, unknown>, completed = false) {

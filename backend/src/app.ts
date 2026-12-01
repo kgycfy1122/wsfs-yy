@@ -10,6 +10,8 @@ import assistantRouter from './routes/assistant.js'
 import taobaoRouter from './routes/taobao.js'
 import uploadsRouter from './routes/uploads.js'
 import usersRouter from './routes/users.js'
+import inventoryRouter from './routes/inventory.js'
+import enterprisePlanningRouter from './routes/enterprise-planning.js'
 import { redisClient } from './redis.js'
 import { sessionCookieName, sessionCookieOptions } from './session.js'
 
@@ -19,6 +21,7 @@ if (config.nodeEnv === 'production') app.set('trust proxy', 1)
 
 app.disable('x-powered-by')
 app.use(helmet())
+app.use('/api/enterprise-planning/batch', express.json({ limit: '768kb' }))
 app.use(express.json({ limit: '16kb' }))
 app.use(
   session({
@@ -55,6 +58,8 @@ app.use('/api/assistant', assistantRouter)
 app.use('/api/taobao', taobaoRouter)
 app.use('/api/settings/uploads', uploadsRouter)
 app.use('/api/users', usersRouter)
+app.use('/api/inventory', inventoryRouter)
+app.use('/api/enterprise-planning', enterprisePlanningRouter)
 
 app.use((_request, response) => {
   response.status(404).json({ error: { code: 'NOT_FOUND', message: '接口不存在。' } })

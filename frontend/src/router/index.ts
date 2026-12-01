@@ -3,7 +3,6 @@ import AuthView from '../views/AuthView.vue'
 import OverviewView from '../views/OverviewView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import PlaceholderView from '../views/PlaceholderView.vue'
-import SettingsView from '../views/SettingsView.vue'
 import { loadCurrentUser } from '../auth/session'
 
 const router = createRouter({
@@ -22,11 +21,22 @@ const router = createRouter({
       meta: { title: '运营中心' },
     },
     {
+      path: '/enterprise-planning',
+      name: 'enterprise-planning',
+      component: () => import('../views/EnterprisePlanningView.vue'),
+      meta: { title: '企业规划', group: '运营中心场景' },
+    },
+    {
       path: '/inventory',
       name: 'inventory',
-      component: PlaceholderView,
-      props: { title: '库存中心', description: '暂无库存数据。' },
-      meta: { title: '库存中心', group: '工作台' },
+      component: () => import('../views/InventoryView.vue'),
+      meta: { title: '库存监控', group: '运营中心场景' },
+    },
+    {
+      path: '/inventory/orders',
+      name: 'inventory-orders',
+      component: () => import('../views/InventoryOrdersView.vue'),
+      meta: { title: '下单看板', group: '库存监控场景' },
     },
     {
       path: '/profile',
@@ -75,7 +85,7 @@ const router = createRouter({
     {
       path: '/settings',
       name: 'settings',
-      component: SettingsView,
+      component: () => import('../views/SettingsView.vue'),
       meta: { title: '系统设置' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

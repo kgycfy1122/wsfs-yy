@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, useId, w
 import type { CSSProperties } from 'vue'
 
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<{ start: string; end: string; label?: string; disabled?: boolean }>(), { label: '日期范围', disabled: false })
+const props = withDefaults(defineProps<{ start: string; end: string; label?: string; disabled?: boolean; mode?: 'range' | 'single' }>(), { label: '日期范围', disabled: false, mode: 'range' })
 const emit = defineEmits<{ 'update:start': [value: string]; 'update:end': [value: string] }>()
 const attrs = useAttrs()
 const pickerId = `app-date-range-${useId()}`
@@ -39,6 +39,7 @@ const monthDays = computed(() => {
   })
 })
 const triggerLabel = computed(() => {
+  if (props.mode === 'single') return props.start ? props.start.replaceAll('-', '/') : props.label
   if (!props.start && !props.end) return props.label
   if (props.start && !props.end) return `${shortDate(props.start)} 起`
   if (!props.start && props.end) return `至 ${shortDate(props.end)}`
@@ -46,6 +47,7 @@ const triggerLabel = computed(() => {
 })
 const accessibleLabel = computed(() => {
   const label = String(attrs['aria-label'] ?? props.label)
+  if (props.mode === 'single') return props.start ? `${label}，${props.start}` : label
   return props.start || props.end ? `${label}，${props.start || '未设开始日期'} 至 ${props.end || '未设结束日期'}` : label
 })
 
@@ -77,6 +79,12 @@ function moveMonth(step: number) {
   visibleMonth.value = new Date(visibleMonth.value.getFullYear(), visibleMonth.value.getMonth() + step, 1, 12)
 }
 function chooseDate(value: string) {
+  if (props.mode === 'single') {
+    emit('update:start', value)
+    emit('update:end', '')
+    closePicker(true)
+    return
+  }
   if (!props.start || props.end) {
     emit('update:start', value)
     emit('update:end', '')
@@ -91,7 +99,11 @@ function chooseDate(value: string) {
   }
 }
 function isInRange(value: string) { return Boolean(props.start && props.end && value > props.start && value < props.end) }
-function clearRange() { emit('update:start', ''); emit('update:end', '') }
+function clearRange() {
+  emit('update:start', '')
+  emit('update:end', '')
+  if (props.mode === 'single') closePicker(true)
+}
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && isOpen.value) { event.preventDefault(); closePicker(true) }
 }
@@ -157,17 +169,18 @@ onBeforeUnmount(() => {
             type='button'
             role='gridcell'
             :aria-label='item.value'
-            :aria-selected='item.value === props.start || item.value === props.end'
+            :aria-selected='item.value === props.start || (props.mode === "range" && item.value === props.end)'
             :class='[
               "app-date-range__day",
-              { "is-outside": !item.inMonth, "is-start": item.value === props.start, "is-end": item.value === props.end, "is-in-range": isInRange(item.value) },
+              { "is-outside": !item.inMonth, "is-start": item.value === props.start, "is-end": props.mode === "range" && item.value === props.end, "is-in-range": props.mode === "range" && isInRange(item.value) },
             ]'
             @click='chooseDate(item.value)'
           >{{ item.date.getDate() }}</button>
         </div>
         <footer class='app-date-range__footer'>
           <button type='button' :disabled='!props.start && !props.end' @click='clearRange'>清除日期</button>
-          <span v-if='props.start || props.end'>{{ props.start || '—' }} 至 {{ props.end || '—' }}</span>
+          <span v-if='props.mode === "single" && props.start'>{{ props.start }}</span>
+          <span v-else-if='props.mode === "range" && (props.start || props.end)'>{{ props.start || '—' }} 至 {{ props.end || '—' }}</span>
         </footer>
       </div>
     </Teleport>

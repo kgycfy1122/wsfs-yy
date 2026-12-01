@@ -9,7 +9,9 @@ const props = withDefaults(defineProps<{
   width?: number
   align?: 'start' | 'end'
   disabled?: boolean
-}>(), { appliedCount: 0, width: 340, align: 'end', disabled: false })
+  panelLabel?: string
+  hideChevron?: boolean
+}>(), { appliedCount: 0, width: 340, align: 'end', disabled: false, hideChevron: false })
 const emit = defineEmits<{ open: [] }>()
 
 const attrs = useAttrs()
@@ -109,13 +111,13 @@ onBeforeUnmount(() => {
       @click='isOpen ? closeMenu() : openMenu()'
       @keydown='handleKeydown'
     >
-      <span>{{ props.label }}</span>
+      <slot name='trigger'><span>{{ props.label }}</span></slot>
       <span v-if='props.appliedCount > 0' class='app-filter-dropdown__count' aria-hidden='true'>{{ props.appliedCount }}</span>
-      <span class='app-filter-dropdown__chevron' aria-hidden='true'></span>
+      <span v-if='!props.hideChevron' class='app-filter-dropdown__chevron' aria-hidden='true'></span>
     </button>
 
     <Teleport to='body'>
-      <div v-if='isOpen' :id='dropdownId' ref='panel' class='app-filter-dropdown__panel' :style='panelStyle' role='dialog' :aria-label='props.label.endsWith("筛选") ? props.label : `${props.label}筛选`' @keydown='handleKeydown' @focusout='handleFocusout'>
+      <div v-if='isOpen' :id='dropdownId' ref='panel' class='app-filter-dropdown__panel' :style='panelStyle' role='dialog' :aria-label='props.panelLabel || (props.label.endsWith("筛选") ? props.label : `${props.label}筛选`)' @keydown='handleKeydown' @focusout='handleFocusout'>
         <slot :close='closeMenu' />
       </div>
     </Teleport>

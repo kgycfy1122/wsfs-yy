@@ -50,7 +50,7 @@ test('bag4 groups exclude promoted products from counts and spend, but report to
     const group = f.state().groups[0]
     assert.equal(group.action, A.increase)
     assert.deepEqual(group.metrics, { productCount: 5, totalSpend: 100, stopCount: 0, decreaseCount: 0, increaseCount: 4,
-      stopShare: 0, decreaseShare: 0, increaseShare: .6 })
+      stopShare: 0, decreaseShare: 0, increaseShare: .6, maintainCount: 1, maintainShare: .4 })
     assert.match(f.state().decision.message, /单品共4个，占比群组消耗达到60%，建议群组计划💚增加预算/)
     assert.equal(f.state(5).decision.action, A.maintain, 'group increase must not replace the single-product maintain action')
     assert.equal(f.state(5).decision.targetBag, null)
@@ -99,12 +99,28 @@ test('bag4 records why a group cannot be calculated without losing a valid singl
     addGroupDiagnoses(f.states, f.rows, date)
     assert.equal(f.state().decision.action, A.increase)
     assert.equal(f.state().groups[0].action, null)
-    assert.match(f.state().decision.message, /暂未诊断/)
+    assert.equal(f.state().decision.message, '近7日ROI 8，近7日支付金额为2000元，建议💚增加预算')
+    assert.ok(f.state().groups[0].reason)
   }
   const promoted = fixture([{ spend: 100, action: A.increase, sales: 10000.01 }])
   addGroupDiagnoses(promoted.states, promoted.rows, date)
   assert.equal(promoted.state().groups[0].reason, '剔除升袋商品后无剩余组内商品')
   assert.equal(promoted.state().decision.targetBag, 5)
+})
+
+test('bag4 reports every group action using example counts and spend shares, without extra explanations', () => {
+  for (const channel of ['crowd', 'keyword']) {
+    const f = fixture([{ spend: 17.7, action: A.stop }, { spend: 27.33, action: A.decrease },
+      { spend: 1.32, action: A.increase }, { spend: 30 }, { spend: 23.65 }], channel)
+    addGroupDiagnoses(f.states, f.rows, date)
+    assert.equal(f.state().decision.message,
+      `近7日ROI 0，近7日支付金额为2000元，建议🚫停止推广\n群组近7日需要💛维持预算的单品共2个，占比群组消耗达到53.65%，建议群组计划💛维持预算`)
+    assert.equal(f.state().groups[0].metrics.maintainCount, 2)
+    const decreasing = fixture([{ spend: 20, action: A.stop }, { spend: 30, action: A.decrease }, { spend: 50 }], channel)
+    addGroupDiagnoses(decreasing.states, decreasing.rows, date)
+    assert.equal(decreasing.state().decision.message.split('\n')[1],
+      '群组近7日需要停止推广或下调预算的单品共2个，占比群组消耗达到50%，建议群组计划❤️下调预算')
+  }
 })
 
 test('bag4 uses independent channel advice and seven-day data-date cycles, without an initial seven-day wait', () => {

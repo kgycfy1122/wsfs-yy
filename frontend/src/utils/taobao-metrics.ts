@@ -1,11 +1,11 @@
-import type { PromotionMetrics, PromotionRange, SalesPeriod, TaobaoProduct } from '../api/taobao'
+import type { PromotionMetrics, PromotionRange, SalesPeriod, TaobaoGalleryProduct } from '../api/taobao'
 
 export function taobaoPromotionRoi(metric: PromotionMetrics): number | null {
   return metric.totalRevenue != null && metric.spend != null && metric.spend > 0
     ? metric.totalRevenue / metric.spend : null
 }
 
-export function taobaoPromotionMetrics(product: TaobaoProduct, state: {
+export function taobaoPromotionMetrics(product: TaobaoGalleryProduct, state: {
   view: 'sales' | 'promotion'
   period: SalesPeriod
   promotionRange: PromotionRange

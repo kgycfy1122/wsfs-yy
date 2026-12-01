@@ -1,0 +1,2 @@
+ALTER TABLE `企业规划`
+  ADD COLUMN `行填色` VARCHAR(7) NULL AFTER `备注`;

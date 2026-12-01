@@ -66,7 +66,7 @@ export interface DiagnosisState {
     uvValue?: number | null, listingAgeDays?: number | null, otherActualBag?: Bag | null }
   groups: Array<{ plan: string, action: DiagnosisAction | null, reason: string | null,
     metrics?: { productCount: number, totalSpend: number, stopCount: number, decreaseCount: number, increaseCount: number,
-      stopShare: number, decreaseShare: number, increaseShare: number } }>
+      stopShare: number, decreaseShare: number, increaseShare: number, maintainCount?: number, maintainShare?: number } }>
 }
 
 const allMonths = Array.from({ length: 12 }, (_, index) => index + 1)
@@ -243,7 +243,7 @@ function mainBagThree(input: DiagnosisInput): DiagnosisDecision {
   if (roi === null || !Number.isFinite(roi)) return blocked('missing-data', '缺少当前渠道近7天直接成交金额或有效推广花费')
   const tier = roiTier(roi, input.channel)
   if (tier === null) return blocked('pending-rule', `直接ROI等于${roi}时主推档位缺失，待确认`)
-  if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期的百分比')
+  if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期减1的增长率')
   const growth = growthTier(input.growthRate)
   if (growth === null) return blocked('pending-rule', '增长率恰好50%的档位待确认')
   const salesTier = input.sales < 10000 ? 0 : input.sales < 20000 ? 1 : 2
@@ -286,8 +286,8 @@ function potentialUvValue(input: DiagnosisInput): number | null {
 
 function bagFiveResult(input: DiagnosisInput, action: DiagnosisAction, targetBag: Bag | null = null, detail = ''): DiagnosisDecision {
   const show = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? '缺失' : Number(value.toFixed(2)).toString()
-  return { status: 'completed', action, targetBag, reason: null,
-    message: `近7天支付金额${show(input.sales)}元，同比${show(input.growthRate == null ? null : input.growthRate * 100)}%，直接ROI ${show(divide(input.directRevenue, input.spend))}，总加购成本${show(input.totalCartCost)}${detail ? `，${detail}` : ''}，建议${action}${targetBag === 4 ? '，降级至钱袋4:常规动销' : ''}` }
+  return { status: 'completed', action, targetBag, reason: detail || null,
+    message: `近7天支付金额${show(input.sales)}元，同比${show(input.growthRate == null ? null : input.growthRate * 100)}%，直接ROI ${show(divide(input.directRevenue, input.spend))}，总加购成本${show(input.totalCartCost)}，建议${action}${targetBag === 4 ? '，降级至钱袋4:常规动销' : ''}` }
 }
 
 function categoryBagFive(input: DiagnosisInput): DiagnosisDecision {
@@ -304,7 +304,7 @@ function categoryBagFive(input: DiagnosisInput): DiagnosisDecision {
   if (roi === null || !Number.isFinite(roi)) return blocked('missing-data', '缺少当前渠道近7天直接成交金额或有效推广花费')
   const [low, middle, high] = input.channel === 'crowd' ? [1, 2, 3] : [6, 8, 10]
   const tier = roi < low! ? 0 : roi < middle! ? 1 : roi < high! ? 2 : 3
-  if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期的百分比')
+  if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期减1的增长率')
   const growth = growthTier(input.growthRate)
   if (growth === null) return blocked('pending-rule', '增长率恰好50%的档位待确认')
   const tables = { growth: [inc, inc, price, down], flat: [inc, keep, price, down], decline: [keep, price, down, down] }
@@ -340,12 +340,12 @@ export function evaluateDiagnosis(input: DiagnosisInput): DiagnosisDecision {
     if (action === inc && (input.sales === null || !Number.isFinite(input.sales))) return blocked('missing-data', '缺少近7天支付金额，不能判断是否升袋5')
     const show = (value: number | null) => value === null ? '缺失' : Number(value.toFixed(2)).toString()
     return { status: 'completed', action, targetBag: action === inc && input.sales! > 10000 ? 5 : null, reason: null,
-      message: `近7日直接ROI ${show(roi)}，近7日支付金额为${show(input.sales)}元，建议${action}` }
+      message: `近7日ROI ${show(roi)}，近7日支付金额为${show(input.sales)}元，建议${action}` }
   }
   return notApplicable()
 }
 
-export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisState): DiagnosisState {
+export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisState, regenerate = false): DiagnosisState {
   const bag = bagOf(input.plans)
   const unchanged = previous && previous.actualBag === bag
   const keywordTwo = input.channel === 'keyword' && bag === 2
@@ -356,7 +356,7 @@ export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisStat
     && input.asOf >= input.arrivalDate && input.asOf <= shiftDate(input.arrivalDate, 29)
     && input.asOf >= shiftDate(input.planDataStart, 3)
     && previous?.metrics.planDataStart === input.planDataStart
-  if (unchanged && samePlans && activeMainWindow && previous.nextDueOn && input.asOf < previous.nextDueOn) {
+  if (!regenerate && unchanged && samePlans && activeMainWindow && previous.nextDueOn && input.asOf < previous.nextDueOn) {
     return { ...previous, decision: { ...previous.decision }, groups: [...previous.groups], observedOn: input.asOf, plans: input.plans }
   }
   const decision = evaluateDiagnosis(input)

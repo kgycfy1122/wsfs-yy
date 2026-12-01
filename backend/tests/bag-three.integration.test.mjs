@@ -11,7 +11,7 @@ import { importPromotion, promotionColumns } from '../dist/promotion-import.js'
 import { runPendingDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { migrateSummaryDiagnosis, currentDiagnosis } from './summary-diagnosis-helpers.mjs'
 
-test('bag3 persists independent channel clocks, direct sales ratios and three-day diagnosis cycles in the summary', {
+test('bag3 persists independent channel clocks, sales growth rates and three-day diagnosis cycles in the summary', {
   skip: process.env.RUN_MYSQL_TAOBAO_TESTS !== '1',
 }, async () => {
   const schema = 'operations_bag_three_' + randomUUID().replaceAll('-', '')
@@ -56,7 +56,7 @@ test('bag3 persists independent channel clocks, direct sales ratios and three-da
       if (day >= 8) promotions.push(promotion('independent', date, day <= 10 ? '2000' : '0', { 场景名字: '关键词推广', 计划名字: keywordPlan }))
     }
     await importPromotion({ rows: promotions, skippedRows: 0 })
-    await importOperations({ rows: ids.map(id => operation(id, '2026-12-03', id === 'zero-previous' ? '0' : id === 'missing-previous' ? null : '300000')), skippedRows: 0 })
+    await importOperations({ rows: ids.map(id => operation(id, '2026-12-03', id === 'zero-previous' ? '0' : id === 'missing-previous' ? null : '14000')), skippedRows: 0 })
     await runPendingDiagnoses()
     for (let day = 7; day <= 16; day++) {
       const date = `2026-12-${String(day).padStart(2, '0')}`
@@ -67,9 +67,9 @@ test('bag3 persists independent channel clocks, direct sales ratios and three-da
       if (day === 10) {
         assert.equal(crowd.metrics.planDataStart, '2026-12-07')
         assert.equal(crowd.metrics.sales, 15000)
-        assert.equal(crowd.metrics.previousSales, 300000)
-        assert.equal(crowd.metrics.growthRate, .05, 'use current / previous directly, never subtract one')
-        assert.equal(crowd.decision.message, '近7天支付金额15000元，同比5%，直接ROI为0.5，建议🚫停止推广')
+        assert.equal(crowd.metrics.previousSales, 14000)
+        assert.equal(crowd.metrics.growthRate, 15000 / 14000 - 1, 'use current / previous minus one for both diagnosis and display')
+        assert.equal(crowd.decision.message, '近7天支付金额15000元，同比7.14%，直接ROI为0.5，建议🚫停止推广')
         assert.equal(crowd.decision.targetBag, 4)
         assert.equal(crowd.nextDueOn, '2026-12-13')
         assert.equal(keyword.metrics.planDataStart, '2026-12-08')

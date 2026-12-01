@@ -46,6 +46,18 @@ export const config = {
     port: positiveInteger('REDIS_PORT', 6379),
     password: process.env.REDIS_PASSWORD?.trim() || undefined,
   },
+  jushuitan: {
+    baseUrl: process.env.JUSHUITAN_API_BASE?.trim() || 'https://openapi.jushuitan.com',
+    appKey: process.env.JUSHUITAN_APP_KEY?.trim() || '',
+    appSecret: process.env.JUSHUITAN_APP_SECRET?.trim() || '',
+    accessToken: process.env.JUSHUITAN_ACCESS_TOKEN?.trim() || '',
+    refreshToken: process.env.JUSHUITAN_REFRESH_TOKEN?.trim() || '',
+    enabled: process.env.JUSHUITAN_SYNC_ENABLED?.trim().toLowerCase() === 'true',
+    time: process.env.JUSHUITAN_SYNC_TIME?.trim() || '08:30',
+    timezone: process.env.JUSHUITAN_SYNC_TIMEZONE?.trim() || 'Asia/Shanghai',
+    intervalMs: positiveInteger('JUSHUITAN_SYNC_REQUEST_INTERVAL_MS', 1200),
+    timeoutMs: positiveInteger('JUSHUITAN_SYNC_REQUEST_TIMEOUT_MS', 30000),
+  },
   allowedOrigins: (process.env.APP_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')
     .map((origin) => origin.trim())

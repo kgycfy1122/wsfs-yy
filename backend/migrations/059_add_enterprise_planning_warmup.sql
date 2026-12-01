@@ -1,0 +1,2 @@
+ALTER TABLE `企业规划`
+  ADD COLUMN `预热日期` DATE NULL AFTER `规划内容`;

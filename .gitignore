@@ -5,4 +5,8 @@
 frontend/dist/
 backend/dist/
 storage/uploads/
+storage/backups/
 *.log
+
+# Local screenshots and diagnostic output
+outputs/

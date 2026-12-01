@@ -708,6 +708,16 @@ a {
   padding: 8px 14px 18px 16px;
 }
 
+.main-content.main-content--planning {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.main-content--planning > .page-breadcrumbs {
+  flex: 0 0 auto;
+}
+
 .main-content--scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -880,6 +890,21 @@ a {
   .content-layout {
     display: block;
     min-height: unset;
+  }
+
+  .planning-layout .content-layout {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .planning-layout .sidebar {
+    flex: 0 0 auto;
+  }
+
+  .planning-layout .main-content--planning {
+    flex: 1 1 0;
   }
 
   .sidebar {

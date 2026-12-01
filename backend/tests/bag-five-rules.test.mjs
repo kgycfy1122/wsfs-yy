@@ -4,7 +4,7 @@ import { evaluateDiagnosis, diagnoseOnImport, diagnosisActions as A } from '../d
 
 const input = (changes = {}) => ({ channel: 'crowd', asOf: '2026-11-28', plans: ['品类主推A'],
   category: '毛衣', season: '冬季', arrivalDate: '2025-01-01', planDataStart: '2026-11-28',
-  sales: 35000, previousSales: 35000 / .62, growthRate: .62, visitors: 1000,
+  sales: 35000, previousSales: 35000 / 1.62, growthRate: .62, visitors: 1000,
   spend: 1400, directRevenue: 5740, directCarts: 50, carts: 560, totalCartCost: 2.5, new7Sales: 0, ...changes })
 
 test('bag5 implements both complete trend by direct-ROI matrices without a 30-day launch limit', () => {
@@ -34,15 +34,15 @@ test('bag5 prioritizes season and either redline independently, including missin
     const seasonal = evaluateDiagnosis(input({ channel, category: '半身裙', sales: null, spend: null, ...absent }))
     assert.equal(seasonal.action, A.decrease)
     assert.equal(seasonal.targetBag, 4)
-    assert.match(seasonal.message, /超出品类可推月份/)
+    assert.match(seasonal.reason, /超出品类可推月份/)
     const lowSales = evaluateDiagnosis(input({ channel, sales: 9999.99, spend: null, ...absent }))
     assert.equal(lowSales.action, A.decrease)
     assert.equal(lowSales.targetBag, 4)
-    assert.match(lowSales.message, /支付金额低于10000/)
+    assert.match(lowSales.reason, /支付金额低于10000/)
     const lowSpend = evaluateDiagnosis(input({ channel, sales: null, spend: limit - .01, ...absent }))
     assert.equal(lowSpend.action, A.decrease)
     assert.equal(lowSpend.targetBag, 4)
-    assert.match(lowSpend.message, new RegExp(`日耗低于${limit / 7}`))
+    assert.match(lowSpend.reason, new RegExp(`日耗低于${limit / 7}`))
     assert.equal(evaluateDiagnosis(input({ channel, spend: 0 })).targetBag, 4)
     const exact = evaluateDiagnosis(input({ channel, spend: limit, sales: 10000, directRevenue: limit * (channel === 'crowd' ? 4.1 : 11), totalCartCost: 1 }))
     assert.equal(exact.action, A.increase)
@@ -75,7 +75,9 @@ test('bag5 only limits increase/maintain to price optimization above the channel
       const limited = evaluateDiagnosis(input({ channel, growthRate, directRevenue: roi * 1400, totalCartCost: cap + .0001 }))
       assert.equal(limited.action, A.price)
       assert.equal(limited.targetBag, null, 'cart-cost control is not a bag downgrade')
-      assert.match(limited.message, /总加购成本超出上限/)
+      assert.match(limited.reason, /总加购成本超出上限/)
+      assert.equal(limited.message,
+        `近7天支付金额35000元，同比${growthRate * 100}%，直接ROI ${roi}，总加购成本${Number((cap + .0001).toFixed(2))}，建议🤎优化价格`)
     }
     const price = evaluateDiagnosis(input({ channel, directRevenue: (channel === 'crowd' ? 1.5 : 7) * 1400, totalCartCost: cap + 100 }))
     assert.equal(price.action, A.price)
@@ -84,6 +86,17 @@ test('bag5 only limits increase/maintain to price optimization above the channel
     assert.equal(matrixDown.action, A.decrease)
     assert.equal(matrixDown.targetBag, 4)
   }
+})
+
+test('explicit regeneration replaces an unexpired report without changing the actual bag or entry date', () => {
+  const old = diagnoseOnImport(input())
+  old.decision.message = '旧格式报告'
+  assert.equal(diagnoseOnImport(input(), old).decision.message, '旧格式报告')
+  const regenerated = diagnoseOnImport(input(), old, true)
+  assert.equal(regenerated.decision.message,
+    '近7天支付金额35000元，同比62%，直接ROI 4.1，总加购成本2.5，建议💚增加预算')
+  assert.deepEqual({ ...regenerated, decision: { ...regenerated.decision, message: null } },
+    { ...old, decision: { ...old.decision, message: null } })
 })
 
 test('bag5 treats its own high endpoints as excellent and keeps missing matrix values empty', () => {
