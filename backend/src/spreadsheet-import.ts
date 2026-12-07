@@ -6,6 +6,7 @@ export interface SpreadsheetRow {
   values: unknown[]
   numberFormats: string[]
   location: string
+  presentHeaders?: string[]
 }
 
 const textValue = (value: unknown): string => value == null ? '' : String(value).trim()
@@ -21,7 +22,20 @@ function readCsvText(content: Buffer): string {
   }
 }
 
-export function readSpreadsheetTable(content: Buffer, filename: string, requiredHeaders: readonly string[]) {
+interface HeaderOptions {
+  optionalHeaders?: readonly string[]
+  aliases?: Record<string, string>
+  minimumMatches?: number
+  maxRows?: number
+  includeHeaders?: boolean
+}
+
+export function readSpreadsheetTable(content: Buffer, filename: string, requiredHeaders: readonly string[], options: HeaderOptions = {}) {
+  const columns = [...requiredHeaders, ...(options.optionalHeaders ?? [])]
+  const canonical = (value: unknown) => {
+    const header = headerValue(value)
+    return options.aliases && Object.hasOwn(options.aliases, header) ? options.aliases[header]! : header
+  }
   let workbook: XLSX.WorkBook
   try {
     const csv = extname(filename).toLowerCase() === '.csv'
@@ -43,14 +57,14 @@ export function readSpreadsheetTable(content: Buffer, filename: string, required
     let positions: number[] = []
     for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 49); r++) {
       const headers: string[] = []
-      for (let c = range.s.c; c <= range.e.c; c++) headers[c] = headerValue(sheet[XLSX.utils.encode_cell({ r, c })]?.v)
-      const matched = requiredHeaders.filter((header) => headers.includes(header))
+      for (let c = range.s.c; c <= range.e.c; c++) headers[c] = canonical(sheet[XLSX.utils.encode_cell({ r, c })]?.v)
+      const matched = columns.filter((header) => headers.includes(header))
       if (matched.length > bestHeaders.length) bestHeaders = matched
-      if (matched.length !== requiredHeaders.length) continue
-      if (requiredHeaders.some((header) => headers.indexOf(header) !== headers.lastIndexOf(header))) {
+      if (!requiredHeaders.every(header => headers.includes(header)) || matched.length < (options.minimumMatches ?? requiredHeaders.length)) continue
+      if (matched.some((header) => headers.indexOf(header) !== headers.lastIndexOf(header))) {
         throw new UploadValidationError(`工作表“${sheetName}”存在重复的必需字段名。`)
       }
-      positions = requiredHeaders.map((header) => headers.indexOf(header))
+      positions = columns.map((header) => headers.indexOf(header))
       headerRow = r
       break
     }
@@ -59,7 +73,7 @@ export function readSpreadsheetTable(content: Buffer, filename: string, required
     for (let r = headerRow + 1; r <= range.e.r; r++) {
       const location = `工作表“${sheetName}”第 ${r + 1} 行`
       try {
-        const cells = positions.map((c) => sheet[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined)
+        const cells = positions.map((c) => c < 0 ? undefined : sheet[XLSX.utils.encode_cell({ r, c })] as XLSX.CellObject | undefined)
         for (const cell of cells) {
           if (cell?.t === 'e') throw new UploadValidationError('单元格包含 Excel 错误值，请修正后重新上传。')
           if (cell?.f && cell.v == null) throw new UploadValidationError('单元格公式尚未计算，请在 Excel 中计算并保存后重新上传。')
@@ -68,7 +82,8 @@ export function readSpreadsheetTable(content: Buffer, filename: string, required
         if (values.every((value) => !textValue(value))) { skippedRows++; continue }
         const numberFormats = cells.map((cell) => typeof cell?.z === 'number'
           ? String(XLSX.SSF.get_table()[cell.z] || 'General') : cell?.z || 'General')
-        rows.push({ values, numberFormats, location })
+        rows.push({ values, numberFormats, location, ...(options.includeHeaders ? { presentHeaders: columns.filter((_header, index) => positions[index]! >= 0) } : {}) })
+        if (options.maxRows && rows.length > options.maxRows) throw new UploadValidationError(`每次最多导入${options.maxRows}行 请拆分文件后重试`)
       } catch (error) {
         if (error instanceof UploadValidationError) throw new UploadValidationError(`${location}：${error.message}`)
         throw error
@@ -76,7 +91,9 @@ export function readSpreadsheetTable(content: Buffer, filename: string, required
     }
   }
   if (!foundHeader) {
+    if (!requiredHeaders.length) throw new UploadValidationError('未识别到规划表头 请包含上新时间、核心季节、品类、营销重点、备注等至少两列')
     const missing = requiredHeaders.filter((header) => !bestHeaders.includes(header))
+    if (!missing.length) throw new UploadValidationError('未找到足够的可识别字段，请检查表头。')
     throw new UploadValidationError(`未找到完整表头，缺少字段：${missing.join('、')}。`)
   }
   if (!rows.length) throw new UploadValidationError('表格没有可导入的记录。')

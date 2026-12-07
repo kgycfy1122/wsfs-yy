@@ -1,3 +1,4 @@
+import { promotionRules, ruleValue as v } from './promotion-rule-config.js'
 import { divide, shiftDate } from './taobao-data.js'
 import type { PlanConsumption } from './taobao-plan-consumption.js'
 
@@ -69,25 +70,9 @@ export interface DiagnosisState {
       stopShare: number, decreaseShare: number, increaseShare: number, maintainCount?: number, maintainShare?: number } }>
 }
 
-const allMonths = Array.from({ length: 12 }, (_, index) => index + 1)
-const categoryMonths: Record<string, number[]> = {
-  毛衣: [1, 2, 10, 11, 12], 休闲裤: allMonths, 半身裙: [1, 2, 3, 4, 5, 6, 7, 8, 9],
-  毛针织衫: [1, 2, 3, 8, 9, 10, 11, 12], 衬衫: [2, 3, 4, 5, 8, 9, 10, 11],
-  T恤: allMonths, 牛仔裤: allMonths, 马夹: [1, 2, 8, 9, 10, 11, 12], 连衣裙: allMonths,
-  羽绒服: [1, 2, 10, 11, 12], '棉衣/棉服': [1, 2, 10, 11, 12],
-  '卫衣/绒衫': [1, 2, 8, 9, 10, 11, 12], 短外套: [1, 2, 3, 4, 8, 9, 10, 11, 12],
-  时尚套装: allMonths, 背心吊带: [4, 5, 6, 7, 8], 毛呢外套: [1, 2, 11, 12],
-  '蕾丝衫/雪纺衫': [4, 5, 6, 7, 8], 风衣: [2, 3, 4, 8, 9, 10, 11],
-  西装: [2, 3, 4, 8, 9, 10, 11], 短裤: [4, 5, 6, 7, 8], 休闲运动套装: allMonths,
-  皮衣: [1, 2, 3, 8, 9, 10, 11], 皮草: [1, 2, 10, 11, 12],
-}
-const seasonalMonths: Record<string, number[]> = {
-  春: [2, 3, 4], 夏: [4, 5, 6, 7, 8], 秋: [8, 9, 10, 11], 冬: [11, 12, 1, 2], 四季: allMonths,
-}
-
 export function canPromote(category: string | null, season: string | null, asOf: string): boolean | null {
   const seasonKey = season?.includes('四季') ? '四季' : season?.match(/[春夏秋冬]/)?.[0]
-  const months = (category ? categoryMonths[category] : undefined) ?? (seasonKey ? seasonalMonths[seasonKey] : undefined)
+  const months = (category ? promotionRules().categoryMonths[category] : undefined) ?? (seasonKey ? promotionRules().seasonalMonths[seasonKey] : undefined)
   return months ? months.includes(Number(asOf.slice(5, 7))) : null
 }
 
@@ -109,13 +94,13 @@ function isDate(value: string | null | undefined): value is string {
 
 export function crowdBagOneDates(arrivalDate: string | null) {
   if (!isDate(arrivalDate)) return null
-  return { preheatStart: shiftDate(arrivalDate, -7), firstDiagnosis: shiftDate(arrivalDate, -4),
-    preheatEnd: arrivalDate, launchDate: shiftDate(arrivalDate, 1), lastDiagnosis: shiftDate(arrivalDate, 3) }
+  return { preheatStart: shiftDate(arrivalDate, -v('preheatDays')), firstDiagnosis: shiftDate(arrivalDate, -v('preheatDays') + v('preheatWait')),
+    preheatEnd: arrivalDate, launchDate: shiftDate(arrivalDate, 1), lastDiagnosis: shiftDate(arrivalDate, v('crowdSaleDays')) }
 }
 
 export function preheatQualityOf(ratio: number | null | undefined): DiagnosisInput['preheatQuality'] | undefined {
   if (ratio == null || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) return undefined
-  return ratio <= .05 ? '优质' : ratio <= .1 ? '潜力' : ratio <= .3 ? '常规' : ratio <= .7 ? '一般' : '低质'
+  return ratio <= v('quality0') / 100 ? '优质' : ratio <= v('quality1') / 100 ? '潜力' : ratio <= v('quality2') / 100 ? '常规' : ratio <= v('quality3') / 100 ? '一般' : '低质'
 }
 
 function roundCartCost(value: number | null): number | null {
@@ -158,37 +143,29 @@ function notApplicable(): DiagnosisDecision {
   return { status: 'not-applicable', action: null, targetBag: null, reason: null, message: null }
 }
 function roiTier(value: number, channel: DiagnosisChannel): number | null {
-  const [low, middle, high] = channel === 'crowd' ? [1, 2, 3] : [6, 8, 10]
+  const [low, middle, high] = [0, 1, 2].map(i => v(channel + 'MainRoi' + i))
   return value < low! ? 0 : value < middle! ? 1 : value < high! ? 2 : value > high! ? 3 : null
 }
 function growthTier(value: number): number | null {
-  return value < -.5 ? 0 : value < -.1 ? 1 : value < .1 ? 2 : value < .5 ? 3 : value > .5 ? 4 : null
+  return value < v('growth0') / 100 ? 0 : value < v('growth1') / 100 ? 1 : value < v('growth2') / 100 ? 2 : value < v('growth3') / 100 ? 3 : value > v('growth3') / 100 ? 4 : null
 }
 
-const { increase: inc, maintain: keep, decrease: down, price, stop, consume } = diagnosisActions
-const mainMatrix: DiagnosisAction[][] = [
-  [stop, stop, stop, stop], [stop, down, down, price], [stop, down, price, price],
-  [stop, stop, price, price], [stop, down, price, price], [stop, down, price, price],
-  [stop, down, keep, keep], [stop, keep, keep, inc], [stop, keep, keep, inc],
-  [price, keep, inc, inc], [price, keep, inc, inc], [price, inc, inc, inc],
-  [price, keep, inc, inc], [price, inc, inc, inc], [price, inc, inc, inc],
-]
-const preheatMatrix: DiagnosisAction[][] = [
-  [price, price, price, down, stop], [consume, consume, keep, keep, stop],
-  [consume, consume, keep, down, stop], [inc, inc, keep, down, stop], [inc, inc, keep, down, stop],
-]
-
+const { increase: inc, maintain: keep, decrease: down, price, stop } = diagnosisActions
 function crowdEarlyBag(input: DiagnosisInput, bag: 1 | 2): DiagnosisDecision {
   const dates = crowdBagOneDates(input.arrivalDate)
   if (!dates) return blocked('missing-data', '缺少有效上新日期，无法确定预热及开售阶段')
   if (input.asOf < dates.firstDiagnosis || input.asOf > dates.lastDiagnosis) return notApplicable()
+  if (bag === 2) {
+    if (!isDate(input.planDataStart)) return blocked('missing-data', '缺少当前钱袋2人群计划首次产生数据的日期')
+    if (input.asOf < shiftDate(input.planDataStart, v('planWait'))) return notApplicable()
+  }
   const show = (value: number) => Number(value.toFixed(2)).toString()
   if (input.asOf >= dates.launchDate) {
     const roi = divide(input.sales, input.spend)
     if (roi === null) return blocked('missing-data', '成交阶段缺少支付金额或有效人群计划推广花费')
-    const action = roi < 4 ? stop : roi < 5 ? down : roi < 6 ? keep : inc
+    const action = roi < v('crowdEarlyRoi0') ? stop : roi < v('crowdEarlyRoi1') ? down : roi < v('crowdEarlyRoi2') ? keep : inc
     const targetBag = input.new7Sales !== null && Number.isFinite(input.new7Sales)
-      ? input.new7Sales > 10000 && roi > 4 ? 3 : input.new7Sales > 3000 && roi > 3 ? 4 : null
+      ? input.new7Sales > v('advanceSales3') && roi > v('crowdAdvance3') ? 3 : input.new7Sales > v('advanceSales4') && roi > v('crowdAdvance4') ? 4 : null
       : null
     return { status: 'completed', action, targetBag, reason: null,
       message: `推广总花费${show(input.spend!)}元，成交期间销售ROI为${show(roi)}，建议${action}` }
@@ -203,13 +180,13 @@ function crowdEarlyBag(input: DiagnosisInput, bag: 1 | 2): DiagnosisDecision {
   const cost = input.directCartCost === undefined ? crowdDirectCartCost(input.spend, input.directCarts) : roundCartCost(input.directCartCost)
   if (input.spend === null || cost === null || !Number.isFinite(cost) || cost < 0) return blocked('missing-data', '缺少人群近7天花费或有效直购成本')
   // Ratios exactly at +/-3 percentage points belong to the middle tier.
-  const spendTier = difference < -.03 - 1e-12 ? 0 : difference > .03 + 1e-12 ? 2 : 1
-  const efficiency = cost >= 7 ? 0 : cost < 4 ? (spendTier === 2 ? 4 : spendTier === 1 ? 3 : 1) : spendTier === 2 ? 3 : spendTier === 1 ? 2 : 1
+  const spendTier = difference < -v('deviation') / 100 - 1e-12 ? 0 : difference > v('deviation') / 100 + 1e-12 ? 2 : 1
+  const efficiency = cost >= v('cartHigh') ? 0 : cost < v('cartLow') ? (spendTier === 2 ? 4 : spendTier === 1 ? 3 : 1) : spendTier === 2 ? 3 : spendTier === 1 ? 2 : 1
   const quality = ['优质', '潜力', '常规', '一般', '低质'].indexOf(potential)
   if (quality < 0) return blocked('missing-data', '预热潜力诊断结果无效')
-  const action = preheatMatrix[efficiency]![quality]!
+  const action = promotionRules().preheatMatrix[efficiency]![quality]! as DiagnosisAction
   const efficiencyName = ['低效', '慢速', '中速', '快速', '高效'][efficiency]!
-  const targetBag = bag === 1 && action === inc && input.preheatCarts != null && Number.isFinite(input.preheatCarts) && input.preheatCarts > 100 ? 2 : null
+  const targetBag = bag === 1 && action === inc && input.preheatCarts != null && Number.isFinite(input.preheatCarts) && input.preheatCarts > v('preheatCarts') ? 2 : null
   return { status: 'completed', action, targetBag, reason: null,
     message: `近7天花费${show(input.spend)}元直购成本${cost.toFixed(1)}元${efficiencyName}，预热总加购排名${input.preheatRank}${potential}款，建议${action}` }
 }
@@ -217,16 +194,16 @@ function crowdEarlyBag(input: DiagnosisInput, bag: 1 | 2): DiagnosisDecision {
 function keywordBagTwo(input: DiagnosisInput): DiagnosisDecision {
   const dates = crowdBagOneDates(input.arrivalDate)
   if (!dates) return blocked('missing-data', '缺少有效上新日期，无法确定关键词成交阶段')
-  if (input.asOf < dates.launchDate || input.asOf > shiftDate(dates.launchDate, 6)) return notApplicable()
+  if (input.asOf < dates.launchDate || input.asOf > shiftDate(dates.launchDate, v('keywordSaleDays') - 1)) return notApplicable()
   if (!isDate(input.keywordDataStart)) return blocked('missing-data', '缺少当前钱袋2关键词计划首次产生数据的日期')
-  if (input.asOf < shiftDate(input.keywordDataStart, 3)) return notApplicable()
+  if (input.asOf < shiftDate(input.keywordDataStart, v('planWait'))) return notApplicable()
   const roi = divide(input.directRevenue, input.spend)
   if (roi === null || !Number.isFinite(roi)) return blocked('missing-data', '成交阶段缺少关键词直接成交金额或有效推广花费')
   const targetBag = input.new7Sales !== null && Number.isFinite(input.new7Sales)
-    ? input.new7Sales > 10000 && roi > 10 ? 3 : input.new7Sales > 3000 && roi > 6 ? 4 : null
+    ? input.new7Sales > v('advanceSales3') && roi > v('keywordAdvance3') ? 3 : input.new7Sales > v('advanceSales4') && roi > v('keywordAdvance4') ? 4 : null
     : null
-  if (roi === 10) return { ...blocked('pending-rule', '关键词直接ROI等于10的预算调整待确认'), targetBag }
-  const action = roi < 6 ? stop : roi < 8 ? down : roi < 10 ? keep : inc
+  if (roi === v('keywordEarlyRoi2')) return { ...blocked('pending-rule', `关键词直接ROI等于${v('keywordEarlyRoi2')}的预算调整待确认`), targetBag }
+  const action = roi < v('keywordEarlyRoi0') ? stop : roi < v('keywordEarlyRoi1') ? down : roi < v('keywordEarlyRoi2') ? keep : inc
   const show = (value: number) => Number(value.toFixed(2)).toString()
   return { status: 'completed', action, targetBag, reason: null,
     message: `关键词推广总花费${show(input.spend!)}元，成交阶段直接ROI为${show(roi)}，建议${action}` }
@@ -234,20 +211,20 @@ function keywordBagTwo(input: DiagnosisInput): DiagnosisDecision {
 
 function mainBagThree(input: DiagnosisInput): DiagnosisDecision {
   if (!isDate(input.arrivalDate)) return blocked('missing-data', '新品主推缺少有效上新日期')
-  if (input.asOf < input.arrivalDate || input.asOf > shiftDate(input.arrivalDate, 29)) return notApplicable()
+  if (input.asOf < input.arrivalDate || input.asOf > shiftDate(input.arrivalDate, v('mainDays') - 1)) return notApplicable()
   if (!isDate(input.planDataStart)) return blocked('missing-data', '缺少当前渠道钱袋3计划首次产生数据的日期')
-  if (input.asOf < shiftDate(input.planDataStart, 3)) return notApplicable()
+  if (input.asOf < shiftDate(input.planDataStart, v('planWait'))) return notApplicable()
   if (input.sales === null || !Number.isFinite(input.sales)) return blocked('missing-data', '缺少近7天支付金额')
-  if (input.sales >= 30000) return blocked('pending-rule', '近7天支付金额达到3万元后的销售档位待确认')
+  if (input.sales >= v('mainSales2')) return blocked('pending-rule', `近7天支付金额达到${v('mainSales2')}元后的销售档位待确认`)
   const roi = divide(input.directRevenue, input.spend)
   if (roi === null || !Number.isFinite(roi)) return blocked('missing-data', '缺少当前渠道近7天直接成交金额或有效推广花费')
   const tier = roiTier(roi, input.channel)
   if (tier === null) return blocked('pending-rule', `直接ROI等于${roi}时主推档位缺失，待确认`)
   if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期减1的增长率')
   const growth = growthTier(input.growthRate)
-  if (growth === null) return blocked('pending-rule', '增长率恰好50%的档位待确认')
-  const salesTier = input.sales < 10000 ? 0 : input.sales < 20000 ? 1 : 2
-  const action = mainMatrix[growth * 3 + salesTier]![tier]!
+  if (growth === null) return blocked('pending-rule', `增长率恰好${v('growth3')}%的档位待确认`)
+  const salesTier = input.sales < v('mainSales0') ? 0 : input.sales < v('mainSales1') ? 1 : 2
+  const action = promotionRules().mainMatrix[growth * 3 + salesTier]![tier]! as DiagnosisAction
   const show = (value: number) => Number(value.toFixed(2)).toString()
   return { status: 'completed', action, targetBag: action === stop ? 4 : action === inc ? 5 : null, reason: null,
     message: `近7天支付金额${show(input.sales)}元，同比${show(input.growthRate * 100)}%，直接ROI为${show(roi)}，建议${action}` }
@@ -257,16 +234,16 @@ function potentialMining(input: DiagnosisInput): DiagnosisDecision {
   if (!isDate(input.arrivalDate)) return blocked('missing-data', '潜力挖掘缺少有效上新日期')
   const age = listingAgeDays(input)
   if (age === null) return blocked('missing-data', '潜力挖掘缺少有效统计日期')
-  if (age < 0 || age > 365) return notApplicable()
+  if (age < 0 || age > v('potentialAge')) return notApplicable()
   const seasonal = canPromote(input.category, input.season, input.asOf)
   if (seasonal === null) return blocked('missing-data', '潜力挖掘缺少可匹配的品类与季节')
   if (!seasonal) return notApplicable()
   if (input.sales === null || !Number.isFinite(input.sales)) return blocked('missing-data', '潜力挖掘缺少近7日支付金额')
-  if (input.sales <= 3000) return notApplicable()
+  if (input.sales <= v('potentialSales4')) return notApplicable()
   const uv = potentialUvValue(input)
   if (uv === null) return blocked('missing-data', '潜力挖掘缺少有效的近7日商品访客数，无法计算UV价值')
-  if (uv <= 1) return notApplicable()
-  const targetBag = input.sales > 15000 ? 5 : 4
+  if (uv <= v('potentialUv')) return notApplicable()
+  const targetBag = input.sales > v('potentialSales5') ? 5 : 4
   const show = (value: number) => Number(value.toFixed(2)).toString()
   const uvText = Number(uv.toFixed(2)) === 1 ? uv.toString() : show(uv)
   return { status: 'completed', action: null, targetBag, reason: null,
@@ -296,23 +273,23 @@ function categoryBagFive(input: DiagnosisInput): DiagnosisDecision {
   if (!seasonal) return bagFiveResult(input, down, 4, '超出品类可推月份')
   const validSales = input.sales !== null && Number.isFinite(input.sales)
   const validSpend = input.spend !== null && Number.isFinite(input.spend)
-  if (validSales && input.sales! < 10000) return bagFiveResult(input, down, 4, '近7日实际支付金额低于10000元，触发降级红线')
-  const dailyLimit = input.channel === 'crowd' ? 200 : 100
+  if (validSales && input.sales! < v('categorySales')) return bagFiveResult(input, down, 4, `近7日实际支付金额低于${v('categorySales')}元，触发降级红线`)
+  const dailyLimit = v(input.channel + 'DailySpend')
   if (validSpend && input.spend! / 7 < dailyLimit) return bagFiveResult(input, down, 4, `近7日实际日耗低于${dailyLimit}元，触发降级红线`)
   if (!validSales || !validSpend) return blocked('missing-data', '品类主推红线缺少近7天实际支付金额或推广花费')
   const roi = divide(input.directRevenue, input.spend)
   if (roi === null || !Number.isFinite(roi)) return blocked('missing-data', '缺少当前渠道近7天直接成交金额或有效推广花费')
-  const [low, middle, high] = input.channel === 'crowd' ? [1, 2, 3] : [6, 8, 10]
+  const [low, middle, high] = [0, 1, 2].map(i => v(input.channel + 'MainRoi' + i))
   const tier = roi < low! ? 0 : roi < middle! ? 1 : roi < high! ? 2 : 3
   if (input.growthRate == null || !Number.isFinite(input.growthRate)) return blocked('missing-data', '缺少有效对比7天支付金额，无法计算本期除以上期减1的增长率')
   const growth = growthTier(input.growthRate)
-  if (growth === null) return blocked('pending-rule', '增长率恰好50%的档位待确认')
-  const tables = { growth: [inc, inc, price, down], flat: [inc, keep, price, down], decline: [keep, price, down, down] }
-  const trend = growth >= 3 ? 'growth' : growth === 2 ? 'flat' : 'decline'
-  const action = tables[trend][3 - tier]!
+  if (growth === null) return blocked('pending-rule', `增长率恰好${v('growth3')}%的档位待确认`)
+  const tables = promotionRules().categoryMatrix
+  const trend = growth >= 3 ? 0 : growth === 2 ? 1 : 2
+  const action = tables[trend]![3 - tier]! as DiagnosisAction
   if (action === down) return bagFiveResult(input, down, 4, '触发品类主推矩阵降级')
   if (input.totalCartCost == null || !Number.isFinite(input.totalCartCost) || input.totalCartCost < 0) return blocked('missing-data', '缺少当前渠道有效的近7日总加购成本')
-  const limited = input.totalCartCost > (input.channel === 'crowd' ? 5 : 1.5) && (action === inc || action === keep)
+  const limited = input.totalCartCost > v(input.channel + 'CartCap') && (action === inc || action === keep)
   return bagFiveResult(input, limited ? price : action, null, limited ? '总加购成本超出上限，预算建议调整为优化价格' : '')
 }
 
@@ -335,11 +312,11 @@ export function evaluateDiagnosis(input: DiagnosisInput): DiagnosisDecision {
   const roi = divide(input.directRevenue, input.spend)
   if (roi === null) return blocked('missing-data', '缺少直接成交金额或有效推广花费，无法计算直接ROI')
   if (bag === 4) {
-    const [low, middle, high] = input.channel === 'crowd' ? [1, 3, 7] : [5, 8, 15]
+    const [low, middle, high] = [0, 1, 2].map(i => v(input.channel + 'RegularRoi' + i))
     const action = roi >= high! ? inc : roi >= middle! ? keep : roi >= low! ? down : stop
     if (action === inc && (input.sales === null || !Number.isFinite(input.sales))) return blocked('missing-data', '缺少近7天支付金额，不能判断是否升袋5')
     const show = (value: number | null) => value === null ? '缺失' : Number(value.toFixed(2)).toString()
-    return { status: 'completed', action, targetBag: action === inc && input.sales! > 10000 ? 5 : null, reason: null,
+    return { status: 'completed', action, targetBag: action === inc && input.sales! > v('regularAdvance') ? 5 : null, reason: null,
       message: `近7日ROI ${show(roi)}，近7日支付金额为${show(input.sales)}元，建议${action}` }
   }
   return notApplicable()
@@ -349,19 +326,19 @@ export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisStat
   const bag = bagOf(input.plans)
   const unchanged = previous && previous.actualBag === bag
   const keywordTwo = input.channel === 'keyword' && bag === 2
-  const timedPlans = keywordTwo || bag === 3
+  const timedPlans = bag === 2 || bag === 3
   const samePlans = !timedPlans || JSON.stringify([...new Set(input.plans.filter(plan => bagOf([plan]) === bag))].sort())
     === JSON.stringify([...new Set((previous?.plans ?? []).filter(plan => bagOf([plan]) === bag))].sort())
   const activeMainWindow = bag !== 3 || isDate(input.arrivalDate) && isDate(input.planDataStart)
-    && input.asOf >= input.arrivalDate && input.asOf <= shiftDate(input.arrivalDate, 29)
-    && input.asOf >= shiftDate(input.planDataStart, 3)
+    && input.asOf >= input.arrivalDate && input.asOf <= shiftDate(input.arrivalDate, v('mainDays') - 1)
+    && input.asOf >= shiftDate(input.planDataStart, v('planWait'))
     && previous?.metrics.planDataStart === input.planDataStart
   if (!regenerate && unchanged && samePlans && activeMainWindow && previous.nextDueOn && input.asOf < previous.nextDueOn) {
     return { ...previous, decision: { ...previous.decision }, groups: [...previous.groups], observedOn: input.asOf, plans: input.plans }
   }
   const decision = evaluateDiagnosis(input)
   const diagnosedOn = decision.status === 'completed' ? input.asOf : unchanged && samePlans ? previous.diagnosedOn : null
-  const interval = bag === 4 ? 7 : bag === 5 || bag === 3 ? 3 : bag === 1 || bag === 2 ? 1 : null
+  const interval = bag === null ? null : v('interval' + bag)
   return { actualBag: bag, enteredOn: unchanged ? previous.enteredOn : input.asOf, observedOn: input.asOf,
     diagnosedOn, nextDueOn: decision.status === 'completed' && interval ? shiftDate(input.asOf, interval) : null,
     plans: input.plans, decision,
@@ -373,6 +350,7 @@ export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisStat
       ...(keywordTwo ? { keywordDataStart: input.keywordDataStart ?? null } : {}),
       ...(bag === null ? { uvValue: potentialUvValue(input), listingAgeDays: listingAgeDays(input),
         seasonallyPromotable: canPromote(input.category, input.season, input.asOf), otherActualBag: input.otherActualBag ?? null } : {}),
+      ...(bag === 2 && input.channel === 'crowd' ? { planDataStart: input.planDataStart ?? null } : {}),
       ...(bag === 4 || bag === 5 ? { planDataStart: input.planDataStart ?? null,
         seasonallyPromotable: canPromote(input.category, input.season, input.asOf) } : {}),
       ...(bag === 5 ? { totalCartCost: input.totalCartCost ?? null } : {}),
@@ -381,5 +359,5 @@ export function diagnoseOnImport(input: DiagnosisInput, previous?: DiagnosisStat
 }
 
 export function groupAction(stopShare: number, decreaseShare: number, increaseShare: number): DiagnosisAction {
-  return stopShare > .8 ? stop : stopShare + decreaseShare >= .5 ? down : increaseShare >= .6 ? inc : keep
+  return stopShare > v('groupStop') / 100 ? stop : stopShare + decreaseShare >= v('groupDecrease') / 100 ? down : increaseShare >= v('groupIncrease') / 100 ? inc : keep
 }

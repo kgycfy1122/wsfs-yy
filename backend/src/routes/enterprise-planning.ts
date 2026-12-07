@@ -1,13 +1,31 @@
-import { Router } from 'express'
+import express, { Router, type ErrorRequestHandler } from 'express'
 import { join } from 'node:path'
 import { config } from '../config.js'
 import { requireActiveUser } from '../middleware/require-active-user.js'
 import { requireAllowedOrigin } from '../middleware/origin.js'
 import { createPlan, deletePlan, listPlans, parseColumnFills, parsePlan, PlanningError, seasons, updatePlan, updatePlans } from '../enterprise-planning.js'
+import { importPlanningFile, parsePlanningFile } from '../planning-file-import.js'
+import { UploadValidationError, validateUploadContent, validateUploadName } from '../uploads.js'
 
 const router = Router()
 router.use(requireActiveUser)
 router.use((_request, response, next) => { response.setHeader('Cache-Control', 'no-store'); next() })
+
+router.post('/import', requireAllowedOrigin, (request, response, next) => {
+  if (!request.is('application/octet-stream')) {
+    response.status(415).json({ error: { code: 'INVALID_CONTENT_TYPE', message: '请选择 Excel 或 CSV 文件上传' } }); return
+  }
+  try { validateUploadName(decodeURIComponent(request.get('X-File-Name') || '')); next() }
+  catch { response.status(400).json({ error: { code: 'INVALID_FILE', message: '请选择 CSV、XLS 或 XLSX 文件' } }) }
+}, express.raw({ type: 'application/octet-stream', limit: config.uploadMaxBytes, inflate: false }), async (request, response, next) => {
+  try {
+    if (!Buffer.isBuffer(request.body)) throw new UploadValidationError('未收到文件内容 请重新选择文件')
+    const name = decodeURIComponent(request.get('X-File-Name') || '')
+    validateUploadContent(request.body, validateUploadName(name))
+    const parsed = parsePlanningFile(request.body, name)
+    response.status(201).json(await importPlanningFile(parsed))
+  } catch (error) { next(error) }
+})
 
 router.get('/attachments/:filename', (request, response, next) => {
   const filename = String(request.params.filename)
@@ -94,5 +112,21 @@ router.delete('/:id', requireAllowedOrigin, async (request, response, next) => {
     next(error)
   }
 })
+
+const importErrorHandler: ErrorRequestHandler = (error: unknown, _request, response, next) => {
+  if (error instanceof UploadValidationError || error instanceof PlanningError) {
+    response.status(error instanceof PlanningError ? error.status : 400).json({ error: {
+      code: error instanceof PlanningError ? error.code : 'INVALID_FILE', message: error.message,
+    } }); return
+  }
+  const type = error && typeof error === 'object' && 'type' in error ? error.type : ''
+  if (type === 'entity.too.large' || type === 'encoding.unsupported') {
+    response.status(type === 'entity.too.large' ? 413 : 415).json({ error: { code: 'INVALID_FILE',
+      message: type === 'entity.too.large' ? `文件不能超过${config.uploadMaxBytes / 1024 / 1024}MB` : '请直接上传原文件',
+    } }); return
+  }
+  next(error)
+}
+router.use(importErrorHandler)
 
 export default router

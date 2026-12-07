@@ -22,16 +22,13 @@ export interface UploadReview extends UploadReviewSummary {
 
 export interface UploadSession {
   id: string
-  kind: 'product-images' | 'operations' | 'promotion'
+  kind: 'product-images' | 'operations' | 'promotion' | 'inventory' | 'jushuitan-sales'
   originalName: string
   status: string
   processedRows: number
   totalRows: number
-  revertedRows: number
-  protectedRows: number
 }
 
 export interface UploadHistory {
-  lastUpload: UploadSession | null
   activeUploads: UploadSession[]
 }

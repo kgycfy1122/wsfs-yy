@@ -1,4 +1,6 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
+import type { TaobaoPromotionPlan } from './taobao-promotion-plans.js'
+import { defaultOperationsRules, productLevel, type OperationsRuleConfig } from './operations-rule-config.js'
 
 export type SalesPeriod = 'd7' | 'd30' | 'new7' | 'new30'
 export type PromotionPeriod = 'yesterday' | 'd7' | 'd15' | 'd30' | 'new7' | 'new30'
@@ -6,14 +8,14 @@ type DataRow = Record<string, unknown>
 const quote = (name: string) => '`' + name + '`'
 const salesPeriods: SalesPeriod[] = ['d7', 'd30', 'new7', 'new30']
 const promotionPeriods: PromotionPeriod[] = ['yesterday', 'd7', 'd15', 'd30', 'new7', 'new30']
-const salesFields = {
+export const salesFields = {
   revenue: '支付金额', quantity: '支付件数', buyers: '支付买家数', visitors: '商品访客数',
   addToCart: '商品加购件数', refunds: '成功退款金额', views: '商品浏览量', favorites: '商品收藏人数',
   cartBuyers: '商品加购人数', orderBuyers: '下单买家数', orderItems: '下单件数',
   orderAmount: '下单金额', newPaymentBuyers: '支付新买家数', oldPaymentBuyers: '支付老买家数',
   oldPaymentAmount: '老买家支付金额',
 }
-const promotionFields = {
+export const promotionFields = {
   spend: '花费', revenue: '直接成交金额', totalRevenue: '总成交金额', carts: '总购物车数',
   directCarts: '直接购物车数', clicks: '点击量', impressions: '展现量', transactions: '总成交笔数',
   directTransactions: '直接成交笔数', customers: '成交人数', newCustomers: '成交新客数',
@@ -48,24 +50,26 @@ export function calendarWindows(asOf: string) {
 }
 function periodCondition(period: SalesPeriod | PromotionPeriod, column: string, asOf: string) {
   if (period === 'new7' || period === 'new30') {
-    const days = period === 'new7' ? 6 : 29
-    return `${column} BETWEEN m.\`上新日期\` AND LEAST(DATE_ADD(m.\`上新日期\`, INTERVAL ${days} DAY), '${asOf}')`
+    return 'FALSE'
   }
   if (period === 'yesterday') return `${column} = '${asOf}'`
   const length = period === 'd7' ? 7 : period === 'd15' ? 15 : 30
   return `${column} BETWEEN '${shiftDate(asOf, 1 - length)}' AND '${asOf}'`
 }
 function conditionalSum(condition: string, column: string, alias: string) {
+  if (condition === 'FALSE') return `NULL AS ${quote(alias)}`
   return `SUM(CASE WHEN ${condition} THEN ${column} END) AS ${quote(alias)}`
 }
 
-export async function loadTaobaoRows(connection: PoolConnection, requestedDate?: string) {
+export async function loadTaobaoRows(connection: PoolConnection, requestedDate?: string, productIds?: readonly string[]) {
   const [bounds] = await connection.query<RowDataPacket[]>(
-    'SELECT CAST(MAX(`统计日期`) AS CHAR) AS as_of FROM `运营主表`' + (requestedDate ? ' WHERE `统计日期` <= ?' : ''),
+    'SELECT CAST(MAX(`统计日期`) AS CHAR) AS as_of FROM `参谋数据`' + (requestedDate ? ' WHERE `统计日期` <= ?' : ''),
     requestedDate ? [requestedDate] : [],
   )
   const asOf = requestedDate ?? text(bounds[0]?.as_of)
   if (!asOf) return { asOf: null, rows: [] as DataRow[], promotions: [] as DataRow[] }
+  if (productIds?.length === 0) return { asOf, rows: [] as DataRow[], promotions: [] as DataRow[] }
+  const ids = productIds ? [...new Set(productIds)] : undefined
   const dates = calendarWindows(asOf)
   const aggregates = salesPeriods.flatMap((period) => Object.entries(salesFields).map(([key, field]) =>
     conditionalSum(periodCondition(period, 'o.`统计日期`', asOf), 'o.' + quote(field), `${period}_${key}`)))
@@ -84,26 +88,28 @@ export async function loadTaobaoRows(connection: PoolConnection, requestedDate?:
   extraAggregates.push(conditionalSum(extraRanges.monthly, 'o.`支付件数`', 'monthly_quantity'))
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT a.*, latest.\`商品名称\` AS name,
     latest.\`货号\` AS product_no, latest.\`商品状态\` AS status,
-    CAST(m.\`上新日期\` AS CHAR) AS arrival_date, m.\`产品类目\` AS product_category,
-    m.\`淘宝类目\` AS category, m.\`季节\` AS season, m.\`主图\` AS image, m.\`一口价\` AS price,
-    CAST(GREATEST(a.operation_updated, COALESCE(m.\`更新时间\`, a.operation_updated)) AS CHAR) AS refreshed_at
+    NULL AS arrival_date, NULL AS product_category, NULL AS category, NULL AS season, NULL AS image, NULL AS price,
+    CAST(a.operation_updated AS CHAR) AS refreshed_at
     FROM (SELECT o.\`商品ID\` AS id, MAX(o.\`统计日期\`) AS latest_date,
       MAX(o.\`更新时间\`) AS operation_updated, SUM(o.\`支付金额\`) AS all_revenue,
       ${extraAggregates.join(',\n      ')}
-      FROM \`运营主表\` o
-      WHERE o.\`统计日期\` <= ? AND TRIM(o.\`商品ID\`) <> '' GROUP BY o.\`商品ID\`) a
-    JOIN \`运营主表\` latest ON latest.\`商品ID\` = a.id AND latest.\`统计日期\` = a.latest_date
-    LEFT JOIN \`商品主图表\` m ON m.\`商品ID\` = a.id ORDER BY a.id`, [asOf])
+      FROM \`参谋数据\` o
+      WHERE o.\`统计日期\` <= ? AND TRIM(o.\`商品ID\`) <> '' ${ids ? 'AND o.\`商品ID\` IN (?)' : ''} GROUP BY o.\`商品ID\`) a
+    JOIN \`参谋数据\` latest ON latest.\`商品ID\` = a.id AND latest.\`统计日期\` = a.latest_date
+    ORDER BY a.id`, ids ? [asOf, ids] : [asOf])
   const recentStart = [dates.d30, dates.previousWeekStart].sort()[0]!
   const dailyColumns = ['商品ID', '统计日期', ...new Set(Object.values(salesFields))].map((field) => 'daily.' + quote(field)).join(', ')
-  const [periodRows] = await connection.query<RowDataPacket[]>(`SELECT o.\`商品ID\` AS id, ${aggregates.join(',\n    ')}
-    FROM (
-      SELECT ${dailyColumns} FROM \`运营主表\` daily WHERE daily.\`统计日期\` BETWEEN ? AND ?
-      UNION ALL
-      SELECT ${dailyColumns} FROM \`商品主图表\` images JOIN \`运营主表\` daily ON daily.\`商品ID\` = images.\`商品ID\`
-      WHERE daily.\`统计日期\` BETWEEN images.\`上新日期\` AND LEAST(DATE_ADD(images.\`上新日期\`, INTERVAL 29 DAY), ?)
-        AND daily.\`统计日期\` < ?
-    ) o LEFT JOIN \`商品主图表\` m ON m.\`商品ID\` = o.\`商品ID\` GROUP BY o.\`商品ID\``, [recentStart, asOf, asOf, recentStart])
+  const periodRows: RowDataPacket[] = []
+  // Small ID batches keep both primary-key parts in the range plan instead of scanning all history.
+  const batches = ids ? Array.from({ length: Math.ceil(ids.length / 200) }, (_, index) => ids.slice(index * 200, index * 200 + 200)) : [undefined]
+  for (const batch of batches) {
+    const [values] = await connection.query<RowDataPacket[]>(`SELECT o.\`商品ID\` AS id, ${aggregates.join(',\n    ')}
+      FROM (SELECT ${dailyColumns} FROM \`参谋数据\` daily ${batch ? 'FORCE INDEX (PRIMARY)' : ''}
+        WHERE daily.\`统计日期\` BETWEEN ? AND ? ${batch ? 'AND daily.\`商品ID\` IN (?)' : ''}) o
+      GROUP BY o.\`商品ID\``, batch ? [recentStart, asOf, batch] : [recentStart, asOf])
+    const exactIds = batch ? new Set(batch) : null
+    periodRows.push(...values.filter(row => !exactIds || exactIds.has(String(row.id))))
+  }
   const periodsById = new Map(periodRows.map((row) => [String(row.id), row]))
   for (const row of rows) {
     const values = periodsById.get(String(row.id))
@@ -113,7 +119,7 @@ export async function loadTaobaoRows(connection: PoolConnection, requestedDate?:
     const condition = periodCondition(period, 'p.`日期`', asOf)
     return [
       ...Object.entries(promotionFields).map(([key, field]) => conditionalSum(condition, 'p.' + quote(field), `${period}_${key}`)),
-      `AVG(CASE WHEN ${condition} THEN NULLIF(p.\`平均点击花费\`, 0) END) AS ${quote(period + '_averageClickCost')}`,
+      condition === 'FALSE' ? `NULL AS ${quote(period + '_averageClickCost')}` : `AVG(CASE WHEN ${condition} THEN NULLIF(p.\`平均点击花费\`, 0) END) AS ${quote(period + '_averageClickCost')}`,
     ]
   })
   const promotionColumns = ['商品ID', '日期', '场景名字', '计划名字', '更新时间', '平均点击花费',
@@ -124,15 +130,9 @@ export async function loadTaobaoRows(connection: PoolConnection, requestedDate?:
     COUNT(CASE WHEN p.\`日期\` BETWEEN '${dates.d30}' AND '${asOf}' THEN NULLIF(p.\`平均点击花费\`, 0) END) AS click_cost_count,
     JSON_ARRAYAGG(CASE WHEN p.\`日期\` = '${asOf}' THEN p.\`计划名字\` END) AS plans,
     ${promotionAggregates.join(',\n    ')}
-    FROM (
-      SELECT ${promotionColumns} FROM \`推广表\` daily WHERE daily.\`日期\` BETWEEN ? AND ?
-      UNION ALL
-      SELECT ${promotionColumns} FROM \`商品主图表\` images JOIN \`推广表\` daily ON daily.\`商品ID\` = images.\`商品ID\`
-      WHERE daily.\`日期\` BETWEEN images.\`上新日期\` AND LEAST(DATE_ADD(images.\`上新日期\`, INTERVAL 29 DAY), ?)
-        AND daily.\`日期\` < ?
-    ) p LEFT JOIN \`商品主图表\` m ON m.\`商品ID\` = p.\`商品ID\`
+    FROM (SELECT ${promotionColumns} FROM \`推广数据\` daily WHERE daily.\`日期\` BETWEEN ? AND ? ${ids ? 'AND daily.\`商品ID\` IN (?)' : ''}) p
     WHERE p.\`场景名字\` IN ('人群推广', '关键词推广')
-    GROUP BY p.\`商品ID\`, p.\`场景名字\``, [dates.d30, asOf, asOf, dates.d30])
+    GROUP BY p.\`商品ID\`, p.\`场景名字\``, ids ? [dates.d30, asOf, ids] : [dates.d30, asOf])
   return { asOf, rows: rows as DataRow[], promotions: promotions as DataRow[] }
 }
 
@@ -145,6 +145,7 @@ export function safeImageUrl(value: unknown): string | null {
     const url = text(typeof candidate === 'object' && candidate ? (candidate as { url?: unknown }).url : candidate)
     if (!url) continue
     try { const parsed = new URL(url); if (['http:', 'https:'].includes(parsed.protocol)) return parsed.href } catch {
+      if (/^\/api\/taobao\/product-images\/[a-f0-9]{64}\.(?:png|webp|jpg|gif)$/.test(url)) return url
       if (url.startsWith('/product-images/') && !/[\\?#]/.test(url) && !url.split('/').some((segment) => segment === '..')) return url
     }
   }
@@ -188,7 +189,7 @@ function median(values: Array<number | null>) {
   const middle = Math.floor(sorted.length / 2)
   return sorted.length ? sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2 : null
 }
-export function gradeProducts(products: Array<{ category: string | null, sales: Record<SalesPeriod, ReturnType<typeof salesMetric>>, level: string | null, salesCoefficient: number | null }>) {
+export function gradeProducts(products: Array<{ category: string | null, sales: Record<SalesPeriod, ReturnType<typeof salesMetric>>, level: string | null, salesCoefficient: number | null }>, rules: OperationsRuleConfig = defaultOperationsRules) {
   const groups = new Map<string, typeof products>()
   for (const product of products) if (product.category) {
     const group = groups.get(product.category) ?? []; group.push(product); groups.set(product.category, group)
@@ -202,11 +203,11 @@ export function gradeProducts(products: Array<{ category: string | null, sales: 
       const coefficient = Math.max(0.01, Number((0.6 * (divide(metric.quantity === null ? null : metric.quantity / 30, quantityMedian) ?? 0)
         + 0.25 * (divide(metric.uv, uvMedian) ?? 0) + 0.15 * (divide(metric.cartRate, cartMedian) ?? 0)).toFixed(4)))
       product.salesCoefficient = coefficient
-      product.level = coefficient < 5 ? 'D滞销款' : coefficient > 20 ? 'A优质款' : coefficient > 10 ? 'B潜力款' : coefficient > 5 ? 'C慢销款' : null
+      product.level = productLevel(coefficient, rules)
     }
   }
 }
-export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], asOf: string) {
+export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], asOf: string | null, rules: OperationsRuleConfig = defaultOperationsRules) {
   const promotionsById = new Map<string, { crowd?: DataRow, keyword?: DataRow }>()
   for (const row of promotionRows) {
     const id = String(row.id), group = promotionsById.get(id) ?? {}
@@ -230,8 +231,8 @@ export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], a
       category: text(row.category), productCategory: text(row.product_category), season: text(row.season),
       arrivalDate: text(row.arrival_date), imageUrl: safeImageUrl(row.image), fixedPrice: value('price'),
       level: null as string | null, salesCoefficient: null as number | null,
-      spuOperationStatus: null, cooperationLevel: null as string | null, near15dCooperationVolume: null, near15dPost: null, near15dHitNum: null,
-      designer: null, pricing: null, designSellingPoint: null, designCategory: null,
+      spuOperationStatus: text(row.spu_operation_status), cooperationLevel: null as string | null, near15dCooperationVolume: null, near15dPost: null, near15dHitNum: null,
+      designer: text(row.designer), pricing: null, designSellingPoint: null, designCategory: null,
       rankChange: rank !== undefined && previousRank !== undefined ? previousRank - rank : null,
       salesChange: previousSales !== null && previousSales > 0 && sales.d7.revenue !== null ? (sales.d7.revenue - previousSales) / previousSales : null,
       taobaoUrl: `https://item.taobao.com/item.htm?id=${itemId}`,
@@ -240,6 +241,7 @@ export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], a
       keywordPlanUrl: `https://one.alimama.com/index.html?spm=a21dvs.28490323.cf182d077.de22e78c2.2b02645eWiXqu6#!/manage/search?spm=&mx_bizCode=onebpSearch&bizCode=onebpSearch&tab=campaign&startTime=2026-11-19&endTime=2026-11-19&offset=0&searchKey=itemId&searchValue=${itemId}`,
       crowdPlan: planNames(crowd?.plans), keywordPlan: planNames(keyword?.plans), crowdDiagnosis: null as string | null, keywordDiagnosis: null as string | null,
       crowdAdjustment: null as string | null, keywordAdjustment: null as string | null, sales, promotions, salesPromotions,
+      promotionPlans: (Array.isArray(row.promotion_plans) ? row.promotion_plans : []) as TaobaoPromotionPlan[],
       inventory: { available: null, sellable: null, future: null, actual: null, estimatedReplenishment: null,
         availableTurnover: null, futureTurnover: null, warning: null, warningDetail: null, syncStatus: null },
       businessConsult: { statisticsDate: asOf, status: text(row.status), visitors: sales.d30.visitors, views: value('d30_views'),
@@ -258,7 +260,7 @@ export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], a
         directCartCount: promotionTotal('directCarts'), directTransactions: promotionTotal('directTransactions'),
         directTransactionRate: divide(promotionTotal('directTransactions'), promotionTotal('directCarts')),
         newCustomerRatio: divide(promotionTotal('customers'), promotionTotal('customerRatioSum')),
-        salesWarning: null, cooperationLevel: null as string | null, statisticalInterval: `${shiftDate(asOf, -29)} ~ ${asOf}`,
+        salesWarning: null, cooperationLevel: null as string | null, statisticalInterval: asOf ? `${shiftDate(asOf, -29)} ~ ${asOf}` : null,
         paidRoi: divide(promotionTotal('totalRevenue'), salesPromotions.d30.totalSpend),
         dailyQuantity30d: sales.d30.quantity === null ? null : sales.d30.quantity / 30,
         revenueShare30d: divide(sales.d30.revenue, value('all_revenue')) },
@@ -266,6 +268,6 @@ export function buildTaobaoProducts(rows: DataRow[], promotionRows: DataRow[], a
       refreshedAt: [text(row.refreshed_at), text(crowd?.refreshed_at), text(keyword?.refreshed_at)].filter((v): v is string => Boolean(v)).sort().at(-1) ?? null,
     }
   })
-  gradeProducts(products)
+  gradeProducts(products, rules)
   return products
 }

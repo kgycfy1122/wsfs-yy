@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,7 @@ import { createPool } from 'mysql2/promise'
 import { config } from '../dist/config.js'
 import { database } from '../dist/db.js'
 import { importOperations, operationsColumns } from '../dist/operations-import.js'
-import { importProductImages } from '../dist/product-image-import.js'
+import { importDiagnosisTestInformation as importProductImages } from './summary-diagnosis-helpers.mjs'
 import { importPromotion } from '../dist/promotion-import.js'
 import { runPendingDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { migrateSummaryDiagnosis, currentDiagnosis } from './summary-diagnosis-helpers.mjs'
@@ -32,12 +33,12 @@ for (const bag of [1, 2]) test(`crowd bag${bag} uses equal group budgets, actual
     for (const file of ['013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql',
       '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql',
       '021_promotion_upload_id.sql', '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql',
       '045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool); database.execute = pool.execute.bind(pool); database.getConnection = pool.getConnection.bind(pool)
@@ -59,7 +60,7 @@ for (const bag of [1, 2]) test(`crowd bag${bag} uses equal group budgets, actual
       assert.equal(state.diagnosedOn, null)
       assert.equal(state.metrics.directCartCost, 5)
       if (status === 'missing-data') assert.match(state.decision.reason, /预热总加购/)
-      const [rows] = await pool.query('SELECT * FROM `运营汇总表`')
+      const [rows] = await pool.query('SELECT * FROM `诊断数据`')
       assert.equal(rows[0]['人群钱袋'], bagLabel)
       assert.equal(rows[0]['人群诊断'], null)
     }
@@ -101,7 +102,7 @@ for (const bag of [1, 2]) test(`crowd bag${bag} uses equal group budgets, actual
     assert.equal(state.decision.message, '推广总花费400元，成交期间销售ROI为6，建议💚增加预算')
     assert.equal(state.metrics.sales, 2400, 'arrival-day and earlier preheat payments must not leak into the numerator')
     assert.equal(state.metrics.spend, 400, 'only first-sale-day spending is included; all preheat spending is excluded')
-    const [saved] = await pool.query("SELECT * FROM `运营汇总表` WHERE `商品ID`='1'")
+    const [saved] = await pool.query("SELECT * FROM `诊断数据` WHERE `商品ID`='1'")
     assert.equal(saved[0]['人群计划'], '1.' + plan)
     assert.equal(saved[0]['人群钱袋'], bagLabel)
     assert.equal(saved[0]['人群钱袋调整'], '钱袋4:常规动销')
@@ -155,13 +156,14 @@ for (const bag of [1, 2]) test(`crowd bag${bag} uses equal group budgets, actual
       ({ 商品ID: id, 统计日期: date, 支付金额: amount, 商品加购件数: carts })[column] ?? null)
     await importOperations({ rows: cohortIds.map(id => recommendationOperation('2026-12-20', '0', id === recommendationId ? '100' : '0', id)), skippedRows: 0 })
     await runPendingDiagnoses()
-    assert.equal((await latest(recommendationId)).decision.action, '💚增加预算')
+    assert.equal((await latest(recommendationId)).decision.action, bag === 1 ? '💚增加预算' : null)
+    if (bag === 2) assert.equal((await latest(recommendationId)).decision.status, 'not-applicable', 'the workbook requires three data days before a newly observed bag2 plan is diagnosed')
     assert.equal((await latest(recommendationId)).decision.targetBag, null, 'exactly 100 operations carts does not qualify for bag2')
     await importPromotion({ rows: [promotion('2026-12-21', { id: recommendationId, scene: '关键词推广', plan: '关键词测款', spend: '9999' })], skippedRows: 0 })
     await importOperations({ rows: [recommendationOperation('2026-12-21', '0', '1')], skippedRows: 0 })
     await runPendingDiagnoses()
     assert.equal((await latest(recommendationId)).decision.targetBag, bag === 1 ? 2 : null)
-    const [preheatSaved] = await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID`=?', [recommendationId])
+    const [preheatSaved] = await pool.query('SELECT * FROM `诊断数据` WHERE `商品ID`=?', [recommendationId])
     assert.equal(preheatSaved[0]['人群钱袋调整'], bag === 1 ? '钱袋2:新品放量' : null, 'bag2 has no preheat bag recommendation')
     assert.equal(preheatSaved[0]['人群钱袋'], bagLabel)
     for (const field of ['关键词诊断', '关键词调整', '关键词钱袋调整']) assert.equal(preheatSaved[0][field], null)
@@ -174,7 +176,7 @@ for (const bag of [1, 2]) test(`crowd bag${bag} uses equal group budgets, actual
     const saleRecommendation = await latest(recommendationId)
     assert.equal(saleRecommendation.decision.targetBag, 3)
     assert.equal(saleRecommendation.decision.message, '推广总花费100元，成交期间销售ROI为4.5，建议❤️下调预算')
-    const [saleSaved] = await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID`=?', [recommendationId])
+    const [saleSaved] = await pool.query('SELECT * FROM `诊断数据` WHERE `商品ID`=?', [recommendationId])
     assert.equal(saleSaved[0]['人群钱袋调整'], '钱袋3:新品主推', 'bag3 wins when both sales thresholds match')
     assert.equal(saleSaved[0]['人群钱袋'], bagLabel, 'only a real plan-name change may alter the actual bag')
     for (const field of ['关键词诊断', '关键词调整', '关键词钱袋调整']) assert.equal(saleSaved[0][field], null)

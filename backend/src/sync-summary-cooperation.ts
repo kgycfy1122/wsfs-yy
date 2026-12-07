@@ -86,16 +86,16 @@ export async function syncSummaryCooperation(connection: PoolConnection, rawRows
   try {
     for (let offset = 0; offset < rows.length; offset += 200) await connection.query('INSERT INTO summary_cooperation_sync VALUES ?', [rows.slice(offset, offset + 200)])
     await connection.beginTransaction()
-    const [matched] = await connection.query<RowDataPacket[]>('SELECT s.`商品ID` id, s.`合作等级` previous, v.level FROM `运营汇总表` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` ORDER BY s.`商品ID` FOR UPDATE')
+    const [matched] = await connection.query<RowDataPacket[]>('SELECT s.`商品ID` id, s.`合作等级` previous, v.level FROM `诊断数据` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` ORDER BY s.`商品ID` FOR UPDATE')
     const changed = matched.filter((row) => row.previous !== row.level)
-    const [missing] = await connection.query<RowDataPacket[]>('SELECT v.id FROM summary_cooperation_sync v LEFT JOIN `运营汇总表` s ON s.`商品ID`=v.id WHERE s.`商品ID` IS NULL ORDER BY v.id')
+    const [missing] = await connection.query<RowDataPacket[]>('SELECT v.id FROM summary_cooperation_sync v LEFT JOIN `诊断数据` s ON s.`商品ID`=v.id WHERE s.`商品ID` IS NULL ORDER BY v.id')
     const counts = { sourceProducts: rows.length, matchedProducts: matched.length, changedProducts: changed.length,
       matchedWithLevel: matched.filter((row) => row.level !== null).length, unmatchedProducts: missing.length }
     if (!apply) { await connection.rollback(); return { ...counts, unmatchedIds: missing.map((row) => row.id) } }
     await beforeWrite?.(changed)
-    const [updated] = await connection.query<ResultSetHeader>('UPDATE `运营汇总表` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` SET s.`合作等级`=v.level WHERE NOT(s.`合作等级` <=> v.level)')
+    const [updated] = await connection.query<ResultSetHeader>('UPDATE `诊断数据` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` SET s.`合作等级`=v.level WHERE NOT(s.`合作等级` <=> v.level)')
     if (updated.affectedRows !== changed.length) throw new Error('写入数量不符，已取消同步。')
-    const [mismatch] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `运营汇总表` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` WHERE NOT(s.`合作等级` <=> v.level)')
+    const [mismatch] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `诊断数据` s JOIN summary_cooperation_sync v ON v.id=s.`商品ID` WHERE NOT(s.`合作等级` <=> v.level)')
     if (Number(mismatch[0]!.total)) throw new Error('同步对账不符，已回滚。')
     await connection.commit()
     return { ...counts, unmatchedIds: missing.map((row) => row.id) }

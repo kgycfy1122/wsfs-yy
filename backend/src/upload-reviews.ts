@@ -3,8 +3,7 @@ import { readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { config } from './config.js'
 import type { DuplicateGroup } from './import-duplicates.js'
-import { ImportRows } from './import-duplicates.js'
-import { importProductImages, type ProductImageRow } from './product-image-import.js'
+import { importSpuDetails, type SpuDetailRow } from './spu-details-import.js'
 import { importPromotion } from './promotion-import.js'
 import { UploadValidationError, type UploadReceipt } from './uploads.js'
 import { archivedImportControl, beginUploadImport, claimUploadImport, createUploadImport, uploadStopVersion, type UploadImportControl } from './upload-history.js'
@@ -14,7 +13,7 @@ interface Review {
   file: UploadReceipt
   uploadedBy: string
   headers: string[]
-  groups: Array<DuplicateGroup<ProductImageRow | Array<string | null>>>
+  groups: Array<DuplicateGroup<SpuDetailRow | Array<string | null>>>
 }
 const activeReviews = new Set<string>()
 const kinds: ReviewKind[] = ['product-images', 'promotion']
@@ -35,7 +34,7 @@ async function saveReview(review: Review) {
   } finally { await rm(temporary, { force: true }) }
 }
 
-export async function createUploadReview<T extends ProductImageRow | Array<string | null>>(
+export async function createUploadReview<T extends SpuDetailRow | Array<string | null>>(
   file: UploadReceipt, uploadedBy: string, headers: readonly string[], groups: Array<DuplicateGroup<T>>,
 ) {
   if (!groups.length) return undefined
@@ -58,7 +57,7 @@ export async function listUploadReviews(uploadedBy: string) {
         if (isMissingFile(error)) continue
         throw error
       }
-      if (review.uploadedBy === uploadedBy && pending(review).length) reviews.push(summary(review))
+      if ((kind !== 'product-images' || review.headers.join('|') === '款号|产品类目|季节|上新日期') && review.uploadedBy === uploadedBy && pending(review).length) reviews.push(summary(review))
     }
   }
   return reviews
@@ -73,6 +72,7 @@ async function loadReview(kind: string, id: string, uploadedBy: string): Promise
     if (isMissingFile(error)) throw new UploadValidationError('重复数据记录不存在。')
     throw error
   }
+  if (kind === 'product-images' && review.headers.join('|') !== '款号|产品类目|季节|上新日期') throw new UploadValidationError('旧商品资料上传已停用 请按SPU明细表头重新上传')
   if (review.uploadedBy !== uploadedBy) throw new UploadValidationError('重复数据记录不存在。')
   return review
 }
@@ -94,7 +94,7 @@ export async function getUploadReview(kind: string, id: string, uploadedBy: stri
 }
 
 export async function resolveUploadReview(kind: string, id: string, uploadedBy: string, selections: unknown, tracked = false) {
-  if (kind === 'promotion') throw new UploadValidationError('推广记录已改为全部字段自动去重，请按新规则导入。')
+  if (kind === 'promotion') throw new UploadValidationError('推广记录已改为商品ID、日期、场景名字、计划名字、花费相同则自动更新，请按新规则导入。')
   if (!Array.isArray(selections) || !selections.length || selections.length > 100) throw new UploadValidationError('请选择 1 至 100 组正确记录后确认。')
   const lock = `${kind}/${id}`
   if (activeReviews.has(lock)) throw new UploadValidationError('这些记录正在导入，请稍后重试。')
@@ -123,7 +123,7 @@ export async function resolveUploadReview(kind: string, id: string, uploadedBy: 
       }
       if (tracked && control && await uploadStopVersion(uploadedBy) !== stopVersion) control.disconnect()
     }
-    const imported = await importProductImages({ rows: fresh.map(({ candidate }) => candidate.row as ProductImageRow), skippedRows: 0 }, undefined, control)
+    const imported = await importSpuDetails({ rows: fresh.map(({ candidate }) => candidate.row as SpuDetailRow), skippedRows: 0 }, undefined, control)
     for (const { group, candidate } of fresh.slice(0, imported.rows)) group.resolved = candidate.id
     await saveReview(review)
     return { imported, review: summary(review), resolvedGroupIds: selected.filter(({ group }) => group.resolved).map(({ group }) => group.id) }
@@ -141,12 +141,12 @@ export async function importPendingPromotionReview(id: string, uploadedBy: strin
   try {
     const stopVersion = tracked ? await uploadStopVersion(uploadedBy) : undefined
     const review = await loadReview('promotion', id, uploadedBy)
-    const records = new ImportRows<Array<string | null>>('keep-identical')
     const groups = pending(review)
-    for (const group of groups) {
-      for (const candidate of group.candidates) records.add(group.key, { ...candidate, row: candidate.row as Array<string | null> })
-    }
-    const parsed = records.result()
+    const candidates = groups.flatMap(group => group.candidates).sort((a,b) => {
+      const left = /^r(\d+)$/.exec(a.id), right = /^r(\d+)$/.exec(b.id)
+      return left && right ? Number(left[1]) - Number(right[1]) : 0
+    })
+    const parsed = { rows: candidates.map(candidate => candidate.row as Array<string | null>) }
     if (tracked && parsed.rows.length) {
       control = await archivedImportControl(id, uploadedBy)
       if (!control) {

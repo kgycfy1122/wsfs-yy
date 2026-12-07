@@ -109,9 +109,9 @@ async function main() {
     await connection.query('CREATE TEMPORARY TABLE cooperation_sync (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY, `合作级别` LONGTEXT NULL, `近15天合作量` BIGINT UNSIGNED NULL, `近15天发文` BIGINT UNSIGNED NULL, `近15天爆文数` BIGINT UNSIGNED NULL) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci')
     for (let start = 0; start < source.rows.length; start += 200) await connection.query('INSERT INTO cooperation_sync VALUES ?', [source.rows.slice(start, start + 200)])
     const different = columns.slice(1).map((column) => `NOT (o.${quote(column)} <=> s.${quote(column)})`).join(' OR ')
-    const [matches] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) matched_rows,COUNT(DISTINCT o.\`商品ID\`) matched_products,COALESCE(SUM(${different}),0) changed_rows FROM \`运营主表\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\``)
-    const [missing] = await connection.query<RowDataPacket[]>('SELECT s.`商品ID` id FROM cooperation_sync s LEFT JOIN `运营主表` o ON o.`商品ID`=s.`商品ID` WHERE o.`商品ID` IS NULL')
-    const [before] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `运营主表`')
+    const [matches] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) matched_rows,COUNT(DISTINCT o.\`商品ID\`) matched_products,COALESCE(SUM(${different}),0) changed_rows FROM \`参谋数据\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\``)
+    const [missing] = await connection.query<RowDataPacket[]>('SELECT s.`商品ID` id FROM cooperation_sync s LEFT JOIN `参谋数据` o ON o.`商品ID`=s.`商品ID` WHERE o.`商品ID` IS NULL')
+    const [before] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `参谋数据`')
     const counts = { sourceRows: source.readRows, sourceProductIds: source.rows.length, sameValueDuplicates: source.duplicates,
       matchedProductIds: Number(matches[0]!.matched_products), matchedRows: Number(matches[0]!.matched_rows),
       changedRows: Number(matches[0]!.changed_rows), unmatchedProductIds: missing.length, totalRows: Number(before[0]!.total) }
@@ -121,12 +121,12 @@ async function main() {
     await writeFile(join(directory, 'source.json'), JSON.stringify({ tableId, viewId, revision: source.revision, counts, rows: source.rows, unmatchedIds: missing.map((row) => row.id) }), { flag: 'wx', mode: 0o600 })
     backup = await open(join(directory, 'before.ndjson'), 'wx', 0o600)
     await connection.beginTransaction()
-    const [active] = await connection.query<RowDataPacket[]>('SELECT id FROM upload_imports WHERE kind=? AND status IN (?,?,?,?) FOR UPDATE', ['operations', 'uploading', 'receiving', 'processing', 'stopping'])
-    if (active.length) throw new Error('运营主表正在上传，请完成后再同步。')
+    const [active] = await connection.query<RowDataPacket[]>('SELECT id FROM 上传导入记录 WHERE kind=? AND status IN (?,?,?,?) FOR UPDATE', ['operations', 'uploading', 'receiving', 'processing', 'stopping'])
+    if (active.length) throw new Error('参谋数据正在上传，请完成后再同步。')
     let cursor: [string, string] | undefined, backedUp = 0
     for (;;) {
       const projection = columns.map((column) => 'o.' + quote(column)).join(',')
-      const [rows] = await connection.query<RowDataPacket[]>(`SELECT ${projection},CAST(o.\`统计日期\` AS CHAR) statistics_date,DATE_FORMAT(o.\`更新时间\`,'%Y-%m-%d %H:%i:%s.%f') updated_at FROM \`运营主表\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` WHERE (${different})${cursor ? ' AND (o.`商品ID`,o.`统计日期`)>(?,?)' : ''} ORDER BY o.\`商品ID\`,o.\`统计日期\` LIMIT 1000 FOR UPDATE`, cursor ?? [])
+      const [rows] = await connection.query<RowDataPacket[]>(`SELECT ${projection},CAST(o.\`统计日期\` AS CHAR) statistics_date,DATE_FORMAT(o.\`更新时间\`,'%Y-%m-%d %H:%i:%s.%f') updated_at FROM \`参谋数据\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` WHERE (${different})${cursor ? ' AND (o.`商品ID`,o.`统计日期`)>(?,?)' : ''} ORDER BY o.\`商品ID\`,o.\`统计日期\` LIMIT 1000 FOR UPDATE`, cursor ?? [])
       if (!rows.length) break
       await backup.write(rows.map((row) => JSON.stringify(row)).join('\n') + '\n')
       backedUp += rows.length
@@ -134,12 +134,12 @@ async function main() {
     }
     await backup.sync()
     await backup.close(); backup = undefined
-    if (backedUp !== counts.changedRows) throw new Error('运营主表在预览后发生变化，已取消。')
+    if (backedUp !== counts.changedRows) throw new Error('参谋数据在预览后发生变化，已取消。')
     const assignments = columns.slice(1).map((column) => `o.${quote(column)}=s.${quote(column)}`).join(',')
-    const [updated] = await connection.query<import('mysql2').ResultSetHeader>(`UPDATE \`运营主表\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` SET ${assignments} WHERE ${different}`)
+    const [updated] = await connection.query<import('mysql2').ResultSetHeader>(`UPDATE \`参谋数据\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` SET ${assignments} WHERE ${different}`)
     if (updated.affectedRows !== backedUp) throw new Error('写入行数与备份不一致，已回滚。')
-    const [mismatch] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM \`运营主表\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` WHERE ${different}`)
-    const [after] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `运营主表`')
+    const [mismatch] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM \`参谋数据\` o JOIN cooperation_sync s ON s.\`商品ID\`=o.\`商品ID\` WHERE ${different}`)
+    const [after] = await connection.query<RowDataPacket[]>('SELECT COUNT(*) total FROM `参谋数据`')
     if (Number(mismatch[0]!.total) !== 0 || Number(after[0]!.total) !== counts.totalRows) throw new Error('同步复核失败，已回滚。')
     await connection.commit()
     console.log(JSON.stringify({ phase: 'committed', ...counts, backupDirectory: directory, mismatchRows: 0 }))

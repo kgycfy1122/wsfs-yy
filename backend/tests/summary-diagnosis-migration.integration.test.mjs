@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -20,13 +21,13 @@ test('legacy tasks and snapshots migrate into product summaries without changing
     created = true
     pool = createPool({ host: config.database.host, port: config.database.port, user: config.database.user,
       password: config.database.password, database: schema, charset: 'utf8mb4' })
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     for (const file of ['040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql',
       '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
-    await pool.query("INSERT INTO `运营汇总表` (`商品ID`,`合作等级`,`人群诊断`,`人群诊断日`) VALUES ('1','主推','保留诊断原文','2026-11-27'),('2',NULL,NULL,NULL),('3','普通款','保留手工内容',NULL)")
-    const [before] = await pool.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`')
+    await pool.query("INSERT INTO `诊断数据` (`商品ID`,`合作等级`,`人群诊断`,`人群诊断日`) VALUES ('1','主推','保留诊断原文','2026-11-27'),('2',NULL,NULL,NULL),('3','普通款','保留手工内容',NULL)")
+    const [before] = await pool.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`')
     const ids = Array.from({ length: 4 }, () => randomUUID())
     for (const [index, status] of ['completed', 'completed', 'failed', 'pending'].entries()) {
       await pool.query('INSERT INTO taobao_diagnosis_jobs (id,upload_id,statistics_date,status,attempts,summary,error_message) VALUES (?,?,?,?,?,?,?)',
@@ -46,7 +47,7 @@ test('legacy tasks and snapshots migrate into product summaries without changing
     await migrateSummaryDiagnosis(pool)
     const [tables] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('taobao_diagnosis_jobs','taobao_diagnosis_results')")
     assert.equal(tables.length, 0)
-    const [after] = await pool.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`')
+    const [after] = await pool.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`')
     for (const [index, row] of after.entries()) {
       assert.deepEqual(Object.fromEntries(Object.keys(before[index]).map(key => [key, row[key]])), { ...before[index] })
       assert.equal(row['诊断任务记录'].length, 4)
@@ -54,7 +55,7 @@ test('legacy tasks and snapshots migrate into product summaries without changing
     }
     assert.deepEqual(after[0]['人群诊断状态'], latest)
     assert.equal(after[0]['关键词诊断状态'], null, 'a missing state in the last complete global job must not revive an older state')
-    const [dates] = await pool.query('SELECT CAST(`人群入袋日期` AS CHAR) entered,CAST(`人群下次诊断日期` AS CHAR) due FROM `运营汇总表` WHERE `商品ID`=\'1\'')
+    const [dates] = await pool.query('SELECT CAST(`人群入袋日期` AS CHAR) entered,CAST(`人群下次诊断日期` AS CHAR) due FROM `诊断数据` WHERE `商品ID`=\'1\'')
     assert.deepEqual({ ...dates[0] }, { entered: '2026-11-20', due: '2026-12-04' })
     assert.deepEqual((await readDiagnosisStates(pool)).get(JSON.stringify(['1', 'crowd'])), latest)
     assert.deepEqual((await readDiagnosisStates(pool)).get(JSON.stringify(['2', 'keyword'])), keyword)
@@ -64,7 +65,7 @@ test('legacy tasks and snapshots migrate into product summaries without changing
     assert.deepEqual(restored.get(JSON.stringify(['1', 'crowd'])), initial)
     assert.deepEqual(restored.get(JSON.stringify(['1', 'keyword'])), keyword)
     assert.equal(restored.has(JSON.stringify(['2', 'keyword'])), false)
-    await pool.query("UPDATE `运营汇总表` SET `人群入袋日期`='2026-11-19' WHERE `商品ID`='1'")
+    await pool.query("UPDATE `诊断数据` SET `人群入袋日期`='2026-11-19' WHERE `商品ID`='1'")
     assert.equal((await readDiagnosisStates(pool)).get(JSON.stringify(['1', 'crowd'])).enteredOn, '2026-11-19', 'the explicit summary date is the date used by the engine')
   } finally {
     if (pool) await pool.end()

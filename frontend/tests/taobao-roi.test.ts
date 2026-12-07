@@ -17,7 +17,7 @@ test('ROI uses total revenue, preserves zero and leaves missing or zero-cost res
   assert.equal(taobaoPromotionRoi({ ...metric(100, 800), totalRevenue: undefined }), null)
 })
 
-test('crowd and keyword ROI sorting use total revenue in the selected promotion or sales period', () => {
+test('crowd and keyword ROI sorting use the recent promotion period regardless of the dashboard sales period', () => {
   const product = {
     promotions: { d7: { crowd: metric(100, 800, 200), keyword: metric(100, 600, 100) } },
     salesPromotions: { new7: { crowd: metric(10, 90, 20), keyword: metric(10, 70, 10) } },
@@ -29,7 +29,7 @@ test('crowd and keyword ROI sorting use total revenue in the selected promotion 
   state.galleryMetricTab = 'keyword'
   assert.equal(taobaoProductSortValue(product, state), 6)
   state.view = 'sales'; state.period = 'new7'
-  assert.equal(taobaoProductSortValue(product, state), 7)
+  assert.equal(taobaoProductSortValue(product, state), 6)
   state.galleryMetricTab = 'crowd'
-  assert.equal(taobaoProductSortValue(product, state), 9)
+  assert.equal(taobaoProductSortValue(product, state), 8)
 })

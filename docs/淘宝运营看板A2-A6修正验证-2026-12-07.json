@@ -1,0 +1,2044 @@
+{
+  "verifiedAt": "2026-12-07T08:09:03.684Z",
+  "scope": "A2–A6 implemented; A1 restored at user request; A7/B1–B5 unchanged",
+  "statisticsDate": "2026-12-06",
+  "cacheRevision": "8ba91624-5485-4ef6-8a3f-c88758fbb6eb",
+  "bounds": [
+    {
+      "salesAsOf": "2026-12-06",
+      "promotionAsOf": "2026-12-06",
+      "salesUpdated": "2026-12-07 13:48:35.656",
+      "promotionUpdated": "2026-12-07 14:11:27.872"
+    }
+  ],
+  "planMetricComparisons": 348246,
+  "planCount": 8283,
+  "planCases": [
+    {
+      "range": "yesterday",
+      "filter": "crowd|主推",
+      "products": 25,
+      "records": 47,
+      "spend": 9918.869999999999,
+      "totalRevenue": 59853.37999999999,
+      "carts": 2055,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "9,918.9",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥4.8",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.5",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "6.0",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "keyword|主推",
+      "products": 33,
+      "records": 50,
+      "spend": 6398.79,
+      "totalRevenue": 42113.21,
+      "carts": 2126,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "6,398.8",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥3.0",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "6.6",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "crowd|动销",
+      "products": 248,
+      "records": 279,
+      "spend": 9941.499999999996,
+      "totalRevenue": 50616.11000000003,
+      "carts": 3285,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "9,941.5",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.0",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "5.1",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "keyword|动销",
+      "products": 714,
+      "records": 1206,
+      "spend": 8100.36999999999,
+      "totalRevenue": 116760.78999999976,
+      "carts": 4070,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "8,100.4",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.0",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "14.4",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "crowd|测款",
+      "products": 45,
+      "records": 45,
+      "spend": 3214.32,
+      "totalRevenue": 5664.6900000000005,
+      "carts": 819,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "3,214.3",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.9",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "1.8",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "crowd|放量",
+      "products": 10,
+      "records": 10,
+      "spend": 2155.81,
+      "totalRevenue": 9690.26,
+      "carts": 947,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "2,155.8",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥2.3",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "4.5",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "yesterday",
+      "filter": "keyword|放量",
+      "products": 36,
+      "records": 36,
+      "spend": 194.68000000000004,
+      "totalRevenue": 4390.29,
+      "carts": 54,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "194.7",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥3.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥1.0",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "22.6",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "crowd|主推",
+      "products": 27,
+      "records": 314,
+      "spend": 71436.65999999999,
+      "totalRevenue": 445890.47000000003,
+      "carts": 14510,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "7.1W",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥4.9",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.6",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "6.2",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "keyword|主推",
+      "products": 50,
+      "records": 455,
+      "spend": 47754.909999999974,
+      "totalRevenue": 446329.73000000004,
+      "carts": 17095,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "4.8W",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.8",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "9.3",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "crowd|动销",
+      "products": 254,
+      "records": 1928,
+      "spend": 69480.95999999998,
+      "totalRevenue": 515094.61000000004,
+      "carts": 23570,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "6.9W",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥2.9",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "7.4",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "keyword|动销",
+      "products": 739,
+      "records": 8593,
+      "spend": 51344.93000000001,
+      "totalRevenue": 950760.0800000035,
+      "carts": 31182,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "5.1W",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "18.5",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "crowd|测款",
+      "products": 102,
+      "records": 444,
+      "spend": 20831.359999999986,
+      "totalRevenue": 49641.250000000015,
+      "carts": 4970,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "2.1W",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥4.2",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "2.4",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "crowd|放量",
+      "products": 17,
+      "records": 77,
+      "spend": 31545.27,
+      "totalRevenue": 153659.56999999995,
+      "carts": 11087,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "3.2W",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥2.8",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "4.9",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d7",
+      "filter": "keyword|放量",
+      "products": 92,
+      "records": 300,
+      "spend": 3057.43,
+      "totalRevenue": 64627.72000000001,
+      "carts": 2083,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "3,057.4",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.5",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "21.1",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "crowd|主推",
+      "products": 29,
+      "records": 635,
+      "spend": 144208.44000000003,
+      "totalRevenue": 1139392.5999999999,
+      "carts": 35129,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "14.4W",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥4.1",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.5",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "7.9",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "keyword|主推",
+      "products": 68,
+      "records": 1211,
+      "spend": 120890.41999999995,
+      "totalRevenue": 1359208.7499999993,
+      "carts": 51159,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "12.1W",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "11.2",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "crowd|动销",
+      "products": 296,
+      "records": 4143,
+      "spend": 147173.42999999988,
+      "totalRevenue": 1245416.7099999995,
+      "carts": 52328,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "14.7W",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥2.8",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "8.5",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "keyword|动销",
+      "products": 795,
+      "records": 18025,
+      "spend": 100209.10999999983,
+      "totalRevenue": 2066126.3399999947,
+      "carts": 66239,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "10.0W",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.5",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "20.6",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "crowd|测款",
+      "products": 175,
+      "records": 951,
+      "spend": 45374.200000000026,
+      "totalRevenue": 162872.23000000007,
+      "carts": 12475,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "4.5W",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "3.6",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "crowd|放量",
+      "products": 27,
+      "records": 161,
+      "spend": 71568.91,
+      "totalRevenue": 469815.35000000003,
+      "carts": 30378,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "7.2W",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥2.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "6.6",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "—",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d15",
+      "filter": "keyword|放量",
+      "products": 149,
+      "records": 750,
+      "spend": 5282.289999999996,
+      "totalRevenue": 127266.46000000005,
+      "carts": 3755,
+      "headline": [
+        {
+          "label": "人群花费",
+          "value": "—",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "—",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "—",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "—",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "5,282.3",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "24.1",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "crowd|主推",
+      "products": 41,
+      "records": 1514,
+      "spend": 279846.76000000007,
+      "totalRevenue": 2654585.1999999997,
+      "carts": 79030,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "703.5W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "420.9W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "22.1W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.3%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.67",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.83%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥202",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "67.9%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "keyword|主推",
+      "products": 148,
+      "records": 2755,
+      "spend": 258303.33000000002,
+      "totalRevenue": 3135285.979999999,
+      "carts": 117570,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "1208.7W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "757.7W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "40.9W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.4%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.60",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.94%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥170",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "69.6%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "crowd|动销",
+      "products": 353,
+      "records": 8329,
+      "spend": 287232.68999999954,
+      "totalRevenue": 2661391.1200000006,
+      "carts": 108647,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "1369.1W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "869.8W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "49.6W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.7%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.57",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "1.07%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥147",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "69.1%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "keyword|动销",
+      "products": 829,
+      "records": 37424,
+      "spend": 253532.45999999993,
+      "totalRevenue": 5380404.410000026,
+      "carts": 168466,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "2099.6W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "1332.2W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "76.3W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.7%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.58",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "1.06%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥148",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "69.3%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "crowd|测款",
+      "products": 312,
+      "records": 1965,
+      "spend": 79565.0799999999,
+      "totalRevenue": 384644.9399999998,
+      "carts": 25833,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "244.7W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "231.7W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "12.3W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.3%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.06",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.64%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥166",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "46.4%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "crowd|放量",
+      "products": 45,
+      "records": 290,
+      "spend": 111540.48000000001,
+      "totalRevenue": 809671.5300000001,
+      "carts": 47722,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "154.6W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "152.6W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "7.3W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "4.8%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.01",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.52%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥196",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "45.6%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "d30",
+      "filter": "keyword|放量",
+      "products": 227,
+      "records": 1486,
+      "spend": 9952.509999999995,
+      "totalRevenue": 268780.00000000023,
+      "carts": 7514,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "301.3W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "270.5W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "13.8W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.1%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.11",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.63%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥177",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "48.3%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "crowd|主推",
+      "products": 31,
+      "records": 91,
+      "spend": 32023.27,
+      "totalRevenue": 179538.09999999995,
+      "carts": 9124,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "84.8W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "5,568",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "3.2W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "7.4W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "5.61",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥152",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "keyword|主推",
+      "products": 6,
+      "records": 31,
+      "spend": 1782.0500000000004,
+      "totalRevenue": 48933.89,
+      "carts": 937,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "25.6W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "1,068",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "1,782",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "1.8W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "27.46",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥240",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "crowd|动销",
+      "products": 170,
+      "records": 473,
+      "spend": 13254.669999999996,
+      "totalRevenue": 152370.11999999997,
+      "carts": 8533,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "156.6W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "1.1W",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "1.3W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "6.8W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "11.50",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥140",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "keyword|动销",
+      "products": 72,
+      "records": 345,
+      "spend": 1566.2199999999991,
+      "totalRevenue": 45364.58999999998,
+      "carts": 1318,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "66.6W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "4,529",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "1,566",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "2.1W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "28.96",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥147",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "crowd|测款",
+      "products": 658,
+      "records": 3697,
+      "spend": 204569.52999999997,
+      "totalRevenue": 2159710.790000001,
+      "carts": 117972,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "334.1W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "2.5W",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "20.5W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "59.9W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "10.56",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥132",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "crowd|放量",
+      "products": 128,
+      "records": 750,
+      "spend": 218944.94000000012,
+      "totalRevenue": 1898849.9700000011,
+      "carts": 109630,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "221.1W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "1.6W",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "21.9W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "65.9W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "8.67",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥141",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new7",
+      "filter": "keyword|放量",
+      "products": 375,
+      "records": 2502,
+      "spend": 15105.579999999996,
+      "totalRevenue": 449831.0299999998,
+      "carts": 11627,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "237.8W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "1.6W",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "1.5W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "23.3W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "29.78",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥147",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "crowd|主推",
+      "products": 41,
+      "records": 881,
+      "spend": 195837.86,
+      "totalRevenue": 1723343.4,
+      "carts": 54384,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "474.9W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "2.8W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "19.6W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "81.2W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "8.80",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥170",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "keyword|主推",
+      "products": 63,
+      "records": 825,
+      "spend": 93519.81999999998,
+      "totalRevenue": 1010253,
+      "carts": 36976,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "612.9W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "3.7W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "9.4W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "59.6W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "10.80",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥167",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "crowd|动销",
+      "products": 264,
+      "records": 5086,
+      "spend": 189487.67999999988,
+      "totalRevenue": 2088239.7099999997,
+      "carts": 93604,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "1106.9W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "7.5W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "18.9W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "105.4W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "11.02",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥147",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "keyword|动销",
+      "products": 335,
+      "records": 8449,
+      "spend": 88428.5800000001,
+      "totalRevenue": 2244071.82,
+      "carts": 63681,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "1169.1W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "8.1W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "8.8W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "124.7W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "25.38",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥144",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "crowd|测款",
+      "products": 663,
+      "records": 3726,
+      "spend": 204609.61,
+      "totalRevenue": 2160057.490000001,
+      "carts": 118000,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "1329.4W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "9.4W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "20.5W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "59.9W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "10.56",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥141",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "crowd|放量",
+      "products": 128,
+      "records": 1049,
+      "spend": 330425.71,
+      "totalRevenue": 2699549.18,
+      "carts": 141837,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "826.1W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "5.7W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "33.0W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "96.2W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "8.17",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥145",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    },
+    {
+      "range": "new30",
+      "filter": "keyword|放量",
+      "products": 375,
+      "records": 2783,
+      "spend": 16125.999999999996,
+      "totalRevenue": 482389.09,
+      "carts": 12379,
+      "headline": [
+        {
+          "label": "销售额",
+          "value": "873.7W",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "5.6W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "1.6W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "25.0W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "29.91",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥155",
+          "detail": "销售额 / 支付件数"
+        }
+      ]
+    }
+  ],
+  "sales": {
+    "d7": {
+      "revenue": 4576308.860000002,
+      "refundNumerator": 3131796.5300000017,
+      "refundRateDisplay": "68.4%"
+    },
+    "d30": {
+      "revenue": 22298298.20999999,
+      "refundNumerator": 15423223.920000019,
+      "refundRateDisplay": "69.2%"
+    }
+  },
+  "dateTransition": {
+    "salesCount": 40,
+    "promotionCount": 3354,
+    "promotionGalleryCount": 3318,
+    "returnSalesCount": 40
+  },
+  "cardSample": {
+    "id": "1087470800545",
+    "totalSpend": 55255.35,
+    "crowd": 34652.52,
+    "keyword": 20602.83
+  }
+}

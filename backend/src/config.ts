@@ -34,7 +34,13 @@ export const config = {
   nodeEnv: process.env.NODE_ENV?.trim() || 'development',
   apiHost: process.env.API_HOST?.trim() || '127.0.0.1',
   apiPort: positiveInteger('API_PORT', 3003),
+  taobaoDiagnosisEnabled: process.env.TAOBAO_DIAGNOSIS_ENABLED?.trim() !== 'false',
+  cacheRefreshIntervalMinutes: positiveInteger('CACHE_REFRESH_INTERVAL_MINUTES', 60),
   database: {
+    bufferPoolMb: positiveInteger('DB_INNODB_BUFFER_POOL_MB', 0),
+    logBufferMb: positiveInteger('DB_INNODB_LOG_BUFFER_MB', 0),
+    redoLogMb: positiveInteger('DB_INNODB_REDO_LOG_MB', 0),
+    compactJsonLogging: process.env.DB_COMPACT_JSON_LOGGING?.trim() === 'true',
     host: required('DB_HOST'),
     port: positiveInteger('DB_PORT', 3306),
     name: required('DB_NAME'),
@@ -45,18 +51,6 @@ export const config = {
     host: required('REDIS_HOST'),
     port: positiveInteger('REDIS_PORT', 6379),
     password: process.env.REDIS_PASSWORD?.trim() || undefined,
-  },
-  jushuitan: {
-    baseUrl: process.env.JUSHUITAN_API_BASE?.trim() || 'https://openapi.jushuitan.com',
-    appKey: process.env.JUSHUITAN_APP_KEY?.trim() || '',
-    appSecret: process.env.JUSHUITAN_APP_SECRET?.trim() || '',
-    accessToken: process.env.JUSHUITAN_ACCESS_TOKEN?.trim() || '',
-    refreshToken: process.env.JUSHUITAN_REFRESH_TOKEN?.trim() || '',
-    enabled: process.env.JUSHUITAN_SYNC_ENABLED?.trim().toLowerCase() === 'true',
-    time: process.env.JUSHUITAN_SYNC_TIME?.trim() || '08:30',
-    timezone: process.env.JUSHUITAN_SYNC_TIMEZONE?.trim() || 'Asia/Shanghai',
-    intervalMs: positiveInteger('JUSHUITAN_SYNC_REQUEST_INTERVAL_MS', 1200),
-    timeoutMs: positiveInteger('JUSHUITAN_SYNC_REQUEST_TIMEOUT_MS', 30000),
   },
   allowedOrigins: (process.env.APP_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')

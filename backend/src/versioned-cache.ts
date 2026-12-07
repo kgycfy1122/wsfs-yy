@@ -6,6 +6,7 @@ interface CacheDependencies<T> {
   read: () => Promise<CacheEntry<T> | null>
   write: (entry: CacheEntry<T>) => Promise<void>
   onError: (error: unknown) => void
+  onPublished?: (data: T) => void
 }
 
 export function createVersionedCache<T>(dependencies: CacheDependencies<T>) {
@@ -38,6 +39,7 @@ export function createVersionedCache<T>(dependencies: CacheDependencies<T>) {
         await dependencies.write(entry).catch(dependencies.onError)
         if (await dependencies.version() !== version) continue
         cached = entry
+        try { dependencies.onPublished?.(data) } catch (error) { dependencies.onError(error) }
         return data
       }
       throw new Error('Source data kept changing during dashboard aggregation; retry required')
@@ -48,6 +50,7 @@ export function createVersionedCache<T>(dependencies: CacheDependencies<T>) {
 
   return {
     refresh,
+    async peek(): Promise<T | null> { await hydrate(); return cached?.data ?? null },
     async get(): Promise<T> {
       await hydrate()
       try {

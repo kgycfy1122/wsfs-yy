@@ -42,7 +42,7 @@ const facts = computed(() => [
 const salesHero = computed(() => [
   { label: 'GMV', title: '销售额', value: compactMoney(sales.value.revenue) },
   { label: 'UV', title: 'UV价值', value: money(sales.value.uv) },
-  { label: '花费', title: '推广花费', value: compactMoney(sales.value.promotionCost) },
+  { label: '花费', title: '推广花费', value: compactMoney(promotion.value.totalSpend) },
 ])
 const salesCrowd = computed(() => [
   { label: '访客', value: compact(sales.value.visitors) },
@@ -218,7 +218,7 @@ async function copyValue(event: MouseEvent, value: string, key: string) {
 .promotion-metrics strong { font-size: 14px; }
 .product-diagnosis { display: grid; gap: 3px; min-height: 42px; padding-top: 5px; border-top: 1px solid var(--divider-subtle); }
 .product-diagnosis > span { color: var(--on-surface-muted); font-size: 9px; }
-.product-diagnosis button, .product-diagnosis p { display: -webkit-box; overflow: hidden; margin: 0; padding: 0; color: var(--on-surface); background: transparent; border: 0; font: inherit; font-size: 11px; font-weight: 550; line-height: 1.4; text-align: left; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.product-diagnosis button, .product-diagnosis p { display: -webkit-box; overflow: hidden; margin: 0; padding: 0; color: var(--on-surface); background: transparent; border: 0; font: inherit; font-size: 11px; font-weight: 550; line-height: 1.4; text-align: left; text-overflow: ellipsis; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .product-diagnosis button { cursor: copy; }
 @media (max-width: 520px) { .product-card { width: 100%; height: 442px; } .product-image { height: 271px; flex-basis: 271px; } }
 </style>

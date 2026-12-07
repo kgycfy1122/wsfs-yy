@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,7 @@ import { createPool } from 'mysql2/promise'
 import { config } from '../dist/config.js'
 import { database } from '../dist/db.js'
 import { importOperations, operationsColumns } from '../dist/operations-import.js'
-import { importProductImages } from '../dist/product-image-import.js'
+import { importDiagnosisTestInformation as importProductImages } from './summary-diagnosis-helpers.mjs'
 import { importPromotion, promotionColumns } from '../dist/promotion-import.js'
 import { attachDiagnosisResults, runPendingDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { buildTaobaoProducts, loadTaobaoRows, shiftDate } from '../dist/taobao-data.js'
@@ -30,7 +31,7 @@ test('potential mining writes full recommendations only when both channels are o
   const latest = (id, channel = 'crowd') => currentDiagnosis(pool, id, channel)
   const sources = async () => {
     const result = []
-    for (const [table, order] of [['运营主表', '`商品ID`,`统计日期`'], ['商品主图表', '`商品ID`'], ['推广表', '`商品ID`,`日期`,`场景名字`,`计划名字`']]) {
+    for (const [table, order] of [['参谋数据', '`商品ID`,`统计日期`'], ['商品信息', '`商品ID`'], ['推广数据', '`商品ID`,`日期`,`场景名字`,`计划名字`']]) {
       result.push((await pool.query('SELECT * FROM `' + table + '` ORDER BY ' + order))[0])
     }
     return result
@@ -43,12 +44,12 @@ test('potential mining writes full recommendations only when both channels are o
     for (const file of ['013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql',
       '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql',
       '021_promotion_upload_id.sql', '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql',
       '045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool); database.execute = pool.execute.bind(pool); database.getConnection = pool.getConnection.bind(pool)
@@ -66,7 +67,7 @@ test('potential mining writes full recommendations only when both channels are o
       id === 'eligible5' ? '2000' : id === 'eligible4' ? '1000' : id === 'invalid-visitors' ? '0' : id === 'uv-one' ? '16000' : '5000'))
     await importOperations({ rows: [operation('eligible5', '2026-11-21', '999999', '1'), operation('eligible5', '2026-11-22', '10000', '3000'),
       operation('old-sales', '2026-11-21', '16000'), ...currentRows], skippedRows: 0 })
-    await pool.query("UPDATE `运营汇总表` SET `人群计划`='1.已有人群动销', `合作等级`='保留' WHERE `商品ID`='saved-crowd'")
+    await pool.query("UPDATE `诊断数据` SET `人群计划`='1.已有人群动销', `合作等级`='保留' WHERE `商品ID`='saved-crowd'")
     const before = await sources()
     await runPendingDiagnoses()
     assert.deepEqual(await sources(), before, 'diagnosis must not alter any source record')
@@ -97,7 +98,7 @@ test('potential mining writes full recommendations only when both channels are o
       assert.equal(result.decision.targetBag, null)
       assert.equal(result.metrics.otherActualBag, 4)
     }
-    const [saved] = await pool.query('SELECT *,CAST(`人群入袋日期` AS CHAR) entered,CAST(`关键词入袋日期` AS CHAR) keyword_entered FROM `运营汇总表` WHERE `商品ID`=?', ['eligible5'])
+    const [saved] = await pool.query('SELECT *,CAST(`人群入袋日期` AS CHAR) entered,CAST(`关键词入袋日期` AS CHAR) keyword_entered FROM `诊断数据` WHERE `商品ID`=?', ['eligible5'])
     for (const channel of ['人群', '关键词']) {
       assert.equal(saved[0][channel + '钱袋'], null)
       assert.equal(saved[0][channel + '钱袋调整'], '钱袋5:品类主推')
@@ -106,7 +107,7 @@ test('potential mining writes full recommendations only when both channels are o
     }
     assert.equal(saved[0].entered, null)
     assert.equal(saved[0].keyword_entered, null)
-    const [registry] = await pool.query('SELECT `商品ID` FROM `运营汇总表` ORDER BY `商品ID`')
+    const [registry] = await pool.query('SELECT `商品ID` FROM `诊断数据` ORDER BY `商品ID`')
     assert.deepEqual(registry.map(row => row['商品ID']), [...ids].sort())
     const connection = await pool.getConnection()
     try {
@@ -133,10 +134,10 @@ test('potential mining writes full recommendations only when both channels are o
     const newlyOccupied = await latest('unknown-plan', 'crowd')
     assert.equal(newlyOccupied.decision.status, 'not-applicable', 'a newly occupied other channel clears the old mining recommendation')
     assert.equal(newlyOccupied.decision.targetBag, null)
-    const [cleared] = await pool.query('SELECT `人群钱袋调整` target,`人群诊断` report FROM `运营汇总表` WHERE `商品ID`=?', ['unknown-plan'])
+    const [cleared] = await pool.query('SELECT `人群钱袋调整` target,`人群诊断` report FROM `诊断数据` WHERE `商品ID`=?', ['unknown-plan'])
     assert.equal(cleared[0].target, null)
     assert.equal(cleared[0].report, null)
-    assert.equal((await pool.query("SELECT `人群钱袋` bag,`合作等级` cooperation FROM `运营汇总表` WHERE `商品ID`='saved-crowd'"))[0][0].cooperation, '保留')
+    assert.equal((await pool.query("SELECT `人群钱袋` bag,`合作等级` cooperation FROM `诊断数据` WHERE `商品ID`='saved-crowd'"))[0][0].cooperation, '保留')
     const jobCount = (await diagnosisJobs(pool)).length, snapshot = await latest('eligible5')
     await importOperations({ rows: [operation('eligible5', '2026-11-29', '0', '100')], skippedRows: 0 })
     await runPendingDiagnoses()

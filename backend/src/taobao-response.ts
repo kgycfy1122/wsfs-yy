@@ -9,7 +9,7 @@ const galleryFields = [
   'near15dPost', 'near15dHitNum', 'designer', 'rankChange', 'salesChange', 'arrivalDate',
   'imageUrl', 'fixedPrice', 'crowdPlan', 'keywordPlan', 'crowdDiagnosis', 'keywordDiagnosis',
   'crowdAdjustment', 'keywordAdjustment', 'crowdDiagnosisDate', 'keywordDiagnosisDate',
-  'sales', 'promotions', 'salesPromotions', 'dataLinked', 'refreshedAt',
+  'sales', 'promotions', 'salesPromotions', 'promotionPlans', 'dataLinked', 'refreshedAt',
 ] as const
 
 interface Dashboard { products: object[] }

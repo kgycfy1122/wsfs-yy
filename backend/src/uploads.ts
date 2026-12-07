@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { config } from './config.js'
 
-export const uploadKinds = ['product-images', 'operations', 'promotion'] as const
+export const uploadKinds = ['product-images', 'operations', 'promotion', 'inventory', 'jushuitan-sales'] as const
 export type UploadKind = typeof uploadKinds[number]
 export const uploadExtensions = ['.csv', '.xls', '.xlsx'] as const
 

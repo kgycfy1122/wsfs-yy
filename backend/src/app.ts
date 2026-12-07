@@ -8,8 +8,10 @@ import authRouter from './routes/auth.js'
 import aiAgentsRouter from './routes/ai-agents.js'
 import assistantRouter from './routes/assistant.js'
 import taobaoRouter from './routes/taobao.js'
+import taobaoRulesRouter from './routes/taobao-rules.js'
 import uploadsRouter from './routes/uploads.js'
 import usersRouter from './routes/users.js'
+import userFilterTemplatesRouter from './routes/user-filter-templates.js'
 import inventoryRouter from './routes/inventory.js'
 import enterprisePlanningRouter from './routes/enterprise-planning.js'
 import { redisClient } from './redis.js'
@@ -55,9 +57,11 @@ app.get('/api/health', async (_request, response, next) => {
 app.use('/api/auth', authRouter)
 app.use('/api/ai', aiAgentsRouter)
 app.use('/api/assistant', assistantRouter)
+app.use('/api/taobao/rules', taobaoRulesRouter)
 app.use('/api/taobao', taobaoRouter)
 app.use('/api/settings/uploads', uploadsRouter)
 app.use('/api/users', usersRouter)
+app.use('/api/me/taobao-filter-templates', userFilterTemplatesRouter)
 app.use('/api/inventory', inventoryRouter)
 app.use('/api/enterprise-planning', enterprisePlanningRouter)
 

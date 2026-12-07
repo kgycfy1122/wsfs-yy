@@ -1,0 +1,2 @@
+ALTER TABLE `运营商品信息`
+  ADD COLUMN `设计师` VARCHAR(255) NULL COMMENT '商品画廊负责人';

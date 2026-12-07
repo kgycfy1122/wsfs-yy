@@ -1,5 +1,7 @@
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || '/api'
 
+export function apiUrl(path: string) { return `${apiBaseUrl}/${path.replace(/^\/+/, '')}` }
+
 interface ErrorPayload {
   error?: {
     message?: string
@@ -17,12 +19,11 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const normalizedPath = path.replace(/^\/+/, '')
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const response = await fetch(`${apiBaseUrl}/${normalizedPath}`, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     credentials: 'include',
     headers,

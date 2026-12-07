@@ -1,7 +1,8 @@
-import { apiRequest } from './client'
+import { apiRequest, apiUrl } from './client'
 
 export type SalesPeriod = 'd7' | 'd30' | 'new7' | 'new30'
 export type PromotionRange = 'yesterday' | 'd7' | 'd15'
+export type PromotionPlanPeriod = PromotionRange | SalesPeriod
 
 export interface SalesMetrics {
   revenue: number | null
@@ -31,6 +32,12 @@ export interface PromotionWindow {
   crowd: PromotionMetrics
   keyword: PromotionMetrics
   totalSpend: number | null
+}
+
+export interface TaobaoPromotionPlan {
+  name: string
+  channel: 'crowd' | 'keyword'
+  metrics: Record<PromotionPlanPeriod, PromotionMetrics & { recordCount?: number }>
 }
 
 export interface TaobaoProduct {
@@ -72,6 +79,7 @@ export interface TaobaoProduct {
   sales: Record<SalesPeriod, SalesMetrics>
   promotions: Record<PromotionRange, PromotionWindow>
   salesPromotions?: Record<SalesPeriod, PromotionWindow>
+  promotionPlans?: TaobaoPromotionPlan[]
   inventory: {
     available: number | null
     sellable: number | null
@@ -144,6 +152,7 @@ export type TaobaoGalleryProduct = Omit<TaobaoProduct,
   'crowdPlanUrl' | 'keywordPlanUrl' | 'pricing' | 'designSellingPoint' | 'designCategory'>
 
 export interface TaobaoDashboardResponse {
+  cacheRevision: string
   products: TaobaoGalleryProduct[]
   totalCount: number
   linkedCount: number
@@ -152,8 +161,19 @@ export interface TaobaoDashboardResponse {
   statisticsDate?: string | null
 }
 
-export function getTaobaoDashboard(): Promise<TaobaoDashboardResponse> {
-  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard?view=gallery')
+export function getTaobaoDashboard(signal?: AbortSignal): Promise<TaobaoDashboardResponse> {
+  return apiRequest<TaobaoDashboardResponse>('taobao/dashboard?view=gallery', { signal })
+}
+
+export function subscribeTaobaoDashboard(listener: (revision: string) => void) {
+  const events = new EventSource(apiUrl('taobao/dashboard/events'), { withCredentials: true })
+  events.onmessage = event => {
+    try {
+      const value = JSON.parse(event.data) as { cacheRevision?: unknown }
+      if (typeof value.cacheRevision === 'string' && value.cacheRevision) listener(value.cacheRevision)
+    } catch { /* A reconnect snapshot will recover a malformed or interrupted event. */ }
+  }
+  return () => events.close()
 }
 
 export function refreshTaobaoDashboard(): Promise<TaobaoDashboardResponse> {

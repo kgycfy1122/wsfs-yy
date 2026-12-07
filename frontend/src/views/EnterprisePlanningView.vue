@@ -1,14 +1,14 @@
 <script setup lang='ts'>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { Check, Columns3, Pencil, Plus, RefreshCw, Save, Search, Trash2, X } from '@lucide/vue'
+import { Check, Columns3, Pencil, Plus, RefreshCw, Save, Search, Trash2, Upload, X } from '@lucide/vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppMultiSelect from '../components/AppMultiSelect.vue'
 import AppDateRange from '../components/AppDateRange.vue'
 import AppConfirmDialog from '../components/AppConfirmDialog.vue'
 import AppFillPicker from '../components/AppFillPicker.vue'
 import { ApiError } from '../api/client'
-import { calculateLaunchTotal, deletePlan, fetchPlans, savePlan, savePlans, type EnterprisePlan, type PlanInput, type PlanningResult } from '../api/enterprise-planning'
+import { calculateLaunchTotal, deletePlan, fetchPlans, savePlan, savePlans, uploadPlanningFile, type EnterprisePlan, type PlanInput, type PlanningResult } from '../api/enterprise-planning'
 
 const trendColumns = [
   { key: 'tops', label: '趋势&需求(上装)' },
@@ -17,6 +17,9 @@ const trendColumns = [
 ] as const
 const result = ref<PlanningResult | null>(null)
 const loading = ref(true), saving = ref(false)
+const importing = ref(false), importProgress = ref(0), importError = ref('')
+const importInput = ref<HTMLInputElement | null>(null), selectedImport = ref<File | null>(null)
+let importRequest: AbortController | null = null
 const loadError = ref(''), saveError = ref(''), notice = ref('')
 const deleting = ref(''), deleteError = ref('')
 const pendingDelete = ref<EnterprisePlan | null>(null)
@@ -56,7 +59,7 @@ const rows = computed(() => result.value?.plans ?? [])
 const filtered = computed(() => Boolean(search.value.trim() || year.value || season.value))
 const bulkChanges = computed(() => rows.value.filter(plan => bulkForms[plan.id] && JSON.stringify(bulkForms[plan.id]) !== JSON.stringify(planInput(plan))))
 const dirty = computed(() => (creatingInline.value && JSON.stringify(form) !== originalForm) || (bulkEditing.value && (bulkChanges.value.length > 0 || columnFillsChanged.value)))
-const gridLocked = computed(() => bulkEditing.value || creatingInline.value || saving.value || Boolean(deleting.value))
+const gridLocked = computed(() => bulkEditing.value || creatingInline.value || saving.value || importing.value || Boolean(deleting.value))
 const gridRows = computed(() => [
   ...rows.value.map(plan => ({ plan, input: bulkEditing.value ? bulkForms[plan.id]! : null, isDraft: false })),
   ...(creatingInline.value ? [{ plan: null, input: form, isDraft: true }] : []),
@@ -111,6 +114,39 @@ function planInput(plan: PlanInput): PlanInput {
 
 function emptyForm(): PlanInput {
   return { warmupOverride: null, launchDate: null, launchTotal: null, seasons: [], marketingFocus: '', categoryPlans: {}, trendDemands: { tops: '', bottoms: '', outerwear: '' }, trendNotes: '', notes: '', rowFill: null }
+}
+
+function choosePlanningFile() {
+  if (!gridLocked.value && !loading.value) importInput.value?.click()
+}
+async function selectPlanningFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || gridLocked.value || loading.value) return
+  selectedImport.value = file
+  await importSelectedFile()
+}
+async function importSelectedFile() {
+  const file = selectedImport.value
+  if (!file || gridLocked.value || loading.value) return
+  importError.value = ''; notice.value = ''
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { importError.value = '请选择 CSV、XLS 或 XLSX 文件'; return }
+  importing.value = true; importProgress.value = 0
+  const controller = new AbortController()
+  importRequest = controller
+  try {
+    const summary = await uploadPlanningFile(file, value => { importProgress.value = value }, controller.signal)
+    selectedImport.value = null
+    await load()
+    notice.value = '已新增 ' + summary.addedRows + ' 条规划' + (filtered.value ? ' 可调整筛选查看' : '')
+    if (!loadError.value && !filtered.value) {
+      await nextTick()
+      if (tableScroller.value) tableScroller.value.scrollTop = tableScroller.value.scrollHeight
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) importError.value = error instanceof ApiError ? error.message : '上传失败 文件已保留 请重试'
+  } finally { importing.value = false; importRequest = null }
 }
 
 async function load() {
@@ -351,10 +387,10 @@ function fitPendingTextareas() {
     restoreGridPosition(position)
   }
 }
-function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value || deleting.value) { event.preventDefault(); event.returnValue = '' } }
-onBeforeRouteLeave(() => !saving.value && !deleting.value && canDiscard())
+function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value || deleting.value || importing.value) { event.preventDefault(); event.returnValue = '' } }
+onBeforeRouteLeave(() => !saving.value && !deleting.value && !importing.value && canDiscard())
 onMounted(() => { void load(); window.addEventListener('beforeunload', beforeUnload) })
-onBeforeUnmount(() => { request?.abort(); clearTimeout(debounce); clearTimeout(noticeTimer); cancelAnimationFrame(textareaFrame); pendingTextareas.clear(); window.removeEventListener('beforeunload', beforeUnload) })
+onBeforeUnmount(() => { importRequest?.abort(); request?.abort(); clearTimeout(debounce); clearTimeout(noticeTimer); cancelAnimationFrame(textareaFrame); pendingTextareas.clear(); window.removeEventListener('beforeunload', beforeUnload) })
 </script>
 
 <template>
@@ -367,16 +403,19 @@ onBeforeUnmount(() => { request?.abort(); clearTimeout(debounce); clearTimeout(n
       <div class='planning-actions'>
         <span class='planning-count' role='status'>{{ loading ? '读取中…' : loadError ? '读取失败' : `共 ${result?.total ?? 0} 条规划` }}</span>
         <button class='plan-icon' type='button' aria-label='刷新规划' title='刷新规划' :disabled='loading || gridLocked' @click='load'><RefreshCw :size='15' :class='{ spinning: loading }' /></button>
+        <input ref='importInput' class='sr-only' tabindex='-1' type='file' accept='.xlsx,.xls,.csv' aria-label='上传企业规划文件' :disabled='loading || gridLocked' @change='selectPlanningFile' />
+        <button v-if='!bulkEditing && !creatingInline' class='plan-button' type='button' title='上传 Excel 或 CSV 文件' :disabled='loading || gridLocked || !result' :aria-busy='importing' @click='choosePlanningFile'><Upload :size='14' aria-hidden='true' />{{ importing ? (importProgress < 100 ? '上传中 ' + importProgress + '%' : '创建中…') : '上传规划' }}</button>
         <template v-if='bulkEditing'>
           <button ref='cancelButton' class='plan-button' type='button' :disabled='saving || Boolean(deleting)' @click='cancelBulkEdit'>取消</button>
           <button class='plan-button primary' type='button' :disabled='saving || Boolean(deleting)' @click='saveAll'><Save :size='14' aria-hidden='true' />{{ saving ? '保存中…' : '保存' }}</button>
         </template>
         <template v-else>
-        <button class='plan-button' type='button' :disabled='loading || saving || Boolean(deleting) || !result' @click='startBulkEdit'><Pencil :size='14' aria-hidden='true' />编辑</button>
-        <button ref='addButton' class='plan-button primary' type='button' :disabled='loading || !result || saving || Boolean(deleting)' @click='startCreate'><Plus :size='15' aria-hidden='true' />新增规划</button>
+        <button class='plan-button' type='button' :disabled='loading || importing || saving || Boolean(deleting) || !result' @click='startBulkEdit'><Pencil :size='14' aria-hidden='true' />编辑</button>
+        <button ref='addButton' class='plan-button primary' type='button' :disabled='loading || !result || saving || importing || Boolean(deleting)' @click='startCreate'><Plus :size='15' aria-hidden='true' />新增规划</button>
         </template>
       </div>
     </div>
+    <div v-if='importError' class='plan-error' role='alert'><span>{{ importError }}</span><button class='plan-button' type='button' :disabled='gridLocked || loading' @click='importSelectedFile'>重试</button></div>
     <div v-if='loadError' class='plan-error' role='alert'>{{ loadError }}<button class='plan-button' type='button' @click='load'>重试</button></div>
     <p v-if='(creatingInline || bulkEditing) && saveError' id='planning-create-error' class='plan-error' role='alert'>{{ saveError }}</p>
 
@@ -544,7 +583,8 @@ textarea.draft-input { min-height: 30px; overflow: hidden; resize: none; }
 @keyframes plan-spin { to { transform: rotate(360deg); } }
 @media (max-width: 680px) {
   .planning-filters { padding: 12px 16px; }
-  .planning-actions { width: 100%; justify-content: flex-end; }
+  .planning-actions { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .planning-count { flex: 1 0 calc(100% - 40px); }
   .plan-search { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {

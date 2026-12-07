@@ -1,0 +1,2190 @@
+{
+  "statisticsDate": "2026-12-06",
+  "cacheRevision": "b8bcfe72-1355-4493-9211-f7e01f0c05f1",
+  "bounds": {
+    "salesAsOf": "2026-12-06",
+    "promotionAsOf": "2026-12-06",
+    "salesUpdated": "2026-12-07 13:48:35.656",
+    "promotionUpdated": "2026-12-07 14:11:27.872"
+  },
+  "registryCount": 3354,
+  "cacheCount": 3354,
+  "checkedCells": 406329,
+  "mismatches": [],
+  "rankCheck": {
+    "checked": 3354,
+    "mismatches": []
+  },
+  "baseline": {
+    "d7": {
+      "raw": {
+        "revenue": 4576308.860000002,
+        "quantity": 33071,
+        "buyers": 29939,
+        "visitors": 3274815,
+        "addToCart": 173455,
+        "refunds": 3151879.040000002
+      },
+      "ui": [
+        {
+          "label": "销售额",
+          "value": "457.6W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "327.5W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "17.3W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.3%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.40",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.91%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥153",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "68.4%",
+          "detail": "退款金额 / 销售额"
+        }
+      ],
+      "trueRefundRate": 0.6887382684218566,
+      "uiRefundNumerator": 3131796.5300000017,
+      "lostRefund": 20082.51000000001,
+      "lostRefundProducts": 90,
+      "lostRefundExamples": [
+        {
+          "id": "1097587285259",
+          "productNo": "C6X28779",
+          "revenue": 0,
+          "refunds": 1556.1
+        },
+        {
+          "id": "972566731994",
+          "productNo": "K5080522",
+          "revenue": 0,
+          "refunds": 1035.38
+        },
+        {
+          "id": "1100350302091",
+          "productNo": "K6090653",
+          "revenue": 0,
+          "refunds": 963.59
+        },
+        {
+          "id": "1094822398840",
+          "productNo": "C6X5551",
+          "revenue": 0,
+          "refunds": 633.62
+        },
+        {
+          "id": "1100003610493",
+          "productNo": "K6090416",
+          "revenue": 0,
+          "refunds": 520.31
+        },
+        {
+          "id": "1093893391670",
+          "productNo": "C6X5539",
+          "revenue": 0,
+          "refunds": 510.27
+        }
+      ],
+      "galleryCount": 3318,
+      "categoryTotals": {
+        "revenue": 4574528.390000001,
+        "spend": 296054.45000000007
+      },
+      "seasonTotals": {
+        "revenue": 4487844.209999999,
+        "spend": 293282.63
+      },
+      "arrivalTotals": {
+        "dates": 12,
+        "revenue": 2043223.6800000002,
+        "spend": 181059
+      }
+    },
+    "d30": {
+      "raw": {
+        "revenue": 22298298.20999999,
+        "quantity": 165686,
+        "buyers": 151231,
+        "visitors": 15084424,
+        "addToCart": 835615,
+        "refunds": 15440533.050000018
+      },
+      "ui": [
+        {
+          "label": "销售额",
+          "value": "2229.8W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "1508.4W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "83.6W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.5%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.48",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "1.00%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥147",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "69.2%",
+          "detail": "退款金额 / 销售额"
+        }
+      ],
+      "trueRefundRate": 0.6924534287139227,
+      "uiRefundNumerator": 15423223.920000019,
+      "lostRefund": 17309.13,
+      "lostRefundProducts": 72,
+      "lostRefundExamples": [
+        {
+          "id": "1090821142515",
+          "productNo": "C6X7685",
+          "revenue": 0,
+          "refunds": 2981.07
+        },
+        {
+          "id": "1096105284935",
+          "productNo": "C6X28026",
+          "revenue": 0,
+          "refunds": 1031.69
+        },
+        {
+          "id": "978956903992",
+          "productNo": "K5080151",
+          "revenue": 0,
+          "refunds": 672.41
+        },
+        {
+          "id": "1093038178659",
+          "productNo": "K6080429",
+          "revenue": 0,
+          "refunds": 483.95
+        },
+        {
+          "id": "1089605086853",
+          "productNo": "K6090521",
+          "revenue": 0,
+          "refunds": 432.92
+        },
+        {
+          "id": "988503076105",
+          "productNo": "K5090445",
+          "revenue": 0,
+          "refunds": 416.86
+        }
+      ],
+      "galleryCount": 3318,
+      "categoryTotals": {
+        "revenue": 22287446.55,
+        "spend": 1297818.63
+      },
+      "seasonTotals": {
+        "revenue": 21854030.769999996,
+        "spend": 1284157.1199999996
+      },
+      "arrivalTotals": {
+        "dates": 12,
+        "revenue": 8548684.22,
+        "spend": 683162.1999999998
+      }
+    },
+    "new7": {
+      "raw": {
+        "revenue": 29516431.290000025,
+        "quantity": 253388,
+        "buyers": 225185,
+        "visitors": 23364019,
+        "addToCart": 1265260,
+        "refunds": 7280276.529999994
+      },
+      "ui": [
+        {
+          "label": "销售额",
+          "value": "2951.6W",
+          "detail": "上新 7 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "25.3W",
+          "detail": "上新 7 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "44.9W",
+          "detail": "上新 7 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "151.9W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "10.37",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥116",
+          "detail": "销售额 / 支付件数"
+        }
+      ],
+      "trueRefundRate": 0.24665165170108164,
+      "uiRefundNumerator": 7280276.529999994,
+      "lostRefund": null,
+      "lostRefundProducts": 0,
+      "lostRefundExamples": [],
+      "galleryCount": 3318,
+      "categoryTotals": {
+        "revenue": 29516228.30999999,
+        "spend": 448858.5599999998
+      },
+      "seasonTotals": {
+        "revenue": 28144381.28999999,
+        "spend": 448893.3200000004
+      },
+      "arrivalTotals": {
+        "dates": 12,
+        "revenue": 2420285.42,
+        "spend": 202364.46000000002
+      }
+    },
+    "new30": {
+      "raw": {
+        "revenue": 113037915.39999996,
+        "quantity": 947792,
+        "buyers": 855884,
+        "visitors": 74986993,
+        "addToCart": 4542690,
+        "refunds": 60631597.46999999
+      },
+      "ui": [
+        {
+          "label": "销售额",
+          "value": "1.1亿",
+          "detail": "上新 30 天销售额合计"
+        },
+        {
+          "label": "支付件数",
+          "value": "94.8W",
+          "detail": "上新 30 天支付件数合计"
+        },
+        {
+          "label": "推广花费",
+          "value": "129.2W",
+          "detail": "上新 30 天推广花费合计"
+        },
+        {
+          "label": "推广直接成交",
+          "value": "641.4W",
+          "detail": "推广直接成交金额合计"
+        },
+        {
+          "label": "推广ROI",
+          "value": "11.64",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "件单价",
+          "value": "¥119",
+          "detail": "销售额 / 支付件数"
+        }
+      ],
+      "trueRefundRate": 0.5363828345157187,
+      "uiRefundNumerator": 60631597.46999999,
+      "lostRefund": null,
+      "lostRefundProducts": 0,
+      "lostRefundExamples": [],
+      "galleryCount": 3318,
+      "categoryTotals": {
+        "revenue": 113037712.41999996,
+        "spend": 1291567.49
+      },
+      "seasonTotals": {
+        "revenue": 106706832.22999994,
+        "spend": 1291580.9199999995
+      },
+      "arrivalTotals": {
+        "dates": 12,
+        "revenue": 8858197.060000002,
+        "spend": 573140.8200000001
+      }
+    }
+  },
+  "promotion": {
+    "yesterday": {
+      "ui": [
+        {
+          "label": "人群花费",
+          "value": "2.5W",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "5.0",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "1.5W",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "11.1",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "raw": {
+        "crowd": {
+          "spend": 25230.49999999999,
+          "revenue": 69647.60000000005,
+          "totalRevenue": 125824.43999999994,
+          "carts": 7106,
+          "clicks": 73303,
+          "impressions": 1211505,
+          "roi": 4.986997483204851,
+          "cpc": 0.3441946441482612,
+          "addCost": 3.5505910498170543
+        },
+        "keyword": {
+          "spend": 14693.83999999998,
+          "revenue": 101243.47999999992,
+          "totalRevenue": 163264.28999999983,
+          "carts": 6250,
+          "clicks": 57985,
+          "impressions": 651719,
+          "roi": 11.111070353290907,
+          "cpc": 0.25340760541519325,
+          "addCost": 2.351014399999997
+        }
+      },
+      "planPoints": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 9918.870000000003,
+          "secondary": 59853.380000000005,
+          "carts": 2055,
+          "roi": 6.034294229080529,
+          "addCost": 4.826700729927008
+        },
+        {
+          "key": "keyword|主推",
+          "label": "关键词主推",
+          "primary": 6398.79,
+          "secondary": 42113.21,
+          "carts": 2126,
+          "roi": 6.581433364745522,
+          "addCost": 3.0097789275634996
+        },
+        {
+          "key": "crowd|动销",
+          "label": "人群动销",
+          "primary": 9941.500000000002,
+          "secondary": 50616.11000000002,
+          "carts": 3285,
+          "roi": 5.091395664638134,
+          "addCost": 3.0263318112633186
+        },
+        {
+          "key": "keyword|动销",
+          "label": "关键词动销",
+          "primary": 8100.369999999992,
+          "secondary": 116760.78999999992,
+          "carts": 4070,
+          "roi": 14.414253916796397,
+          "addCost": 1.9902628992628972
+        },
+        {
+          "key": "crowd|测款",
+          "label": "人群测款",
+          "primary": 3214.320000000001,
+          "secondary": 5664.69,
+          "carts": 819,
+          "roi": 1.7623292018218466,
+          "addCost": 3.924688644688646
+        },
+        {
+          "key": "crowd|放量",
+          "label": "人群放量",
+          "primary": 2155.81,
+          "secondary": 9690.26,
+          "carts": 947,
+          "roi": 4.49495085373943,
+          "addCost": 2.2764625131995775
+        },
+        {
+          "key": "keyword|放量",
+          "label": "关键词放量",
+          "primary": 194.68,
+          "secondary": 4390.290000000001,
+          "carts": 54,
+          "roi": 22.551314978426138,
+          "addCost": 3.6051851851851855
+        }
+      ],
+      "seasonPoints": [
+        {
+          "key": "2024春",
+          "label": "2024春",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024夏",
+          "label": "2024夏",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024秋",
+          "label": "2024秋",
+          "primary": 1.7200000000000002,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0.8600000000000001
+        },
+        {
+          "key": "2024冬",
+          "label": "2024冬",
+          "primary": 20.31,
+          "secondary": 126.91,
+          "roi": 6.248645987198425,
+          "addCost": 2.53875
+        },
+        {
+          "key": "2025春",
+          "label": "2025春",
+          "primary": 56.019999999999996,
+          "secondary": 284.65,
+          "roi": 5.0812209925026774,
+          "addCost": 2.1546153846153846
+        },
+        {
+          "key": "2025夏",
+          "label": "2025夏",
+          "primary": 67.89999999999999,
+          "secondary": 785.48,
+          "roi": 11.568188512518411,
+          "addCost": 1.6974999999999998
+        },
+        {
+          "key": "2025秋",
+          "label": "2025秋",
+          "primary": 2395.27,
+          "secondary": 24340.7,
+          "roi": 10.161985913905323,
+          "addCost": 1.9795619834710743
+        },
+        {
+          "key": "2025冬",
+          "label": "2025冬",
+          "primary": 6125.48,
+          "secondary": 46830.8,
+          "roi": 7.645245760332252,
+          "addCost": 2.7212261217236784
+        },
+        {
+          "key": "2026春",
+          "label": "2026春",
+          "primary": 519.48,
+          "secondary": 4768.590000000001,
+          "roi": 9.179544929544932,
+          "addCost": 2.5974
+        },
+        {
+          "key": "2026夏",
+          "label": "2026夏",
+          "primary": 104.91000000000001,
+          "secondary": 695.29,
+          "roi": 6.627490229720712,
+          "addCost": 1.520434782608696
+        },
+        {
+          "key": "2026秋",
+          "label": "2026秋",
+          "primary": 7210.950000000003,
+          "secondary": 68962.69000000002,
+          "roi": 9.563606736976404,
+          "addCost": 2.193111313868614
+        },
+        {
+          "key": "2026冬",
+          "label": "2026冬",
+          "primary": 22945.259999999995,
+          "secondary": 137962.09,
+          "roi": 6.012661874391488,
+          "addCost": 3.8248474745790957
+        }
+      ],
+      "seasonSpend": 39447.299999999996,
+      "seasonRevenue": 284757.2
+    },
+    "d7": {
+      "ui": [
+        {
+          "label": "人群花费",
+          "value": "19.3W",
+          "detail": "近 7 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "6.0",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "10.3W",
+          "detail": "近 7 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.0",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "14.3",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "raw": {
+        "crowd": {
+          "spend": 193294.24999999985,
+          "revenue": 596867.4099999999,
+          "totalRevenue": 1164285.9,
+          "carts": 54137,
+          "clicks": 555374,
+          "impressions": 9521342,
+          "roi": 6.023386106932828,
+          "cpc": 0.3480433905800413,
+          "addCost": 3.5704647468459623
+        },
+        "keyword": {
+          "spend": 102760.19999999995,
+          "revenue": 888097.6900000003,
+          "totalRevenue": 1465395.2799999984,
+          "carts": 50495,
+          "clicks": 429078,
+          "impressions": 4885675,
+          "roi": 14.260338924992352,
+          "cpc": 0.23949072196663532,
+          "addCost": 2.035056936330329
+        }
+      },
+      "planPoints": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 71436.65999999999,
+          "secondary": 445890.4700000001,
+          "carts": 14510,
+          "roi": 6.241759763124426,
+          "addCost": 4.923270847691247
+        },
+        {
+          "key": "keyword|主推",
+          "label": "关键词主推",
+          "primary": 47754.909999999974,
+          "secondary": 446329.7299999999,
+          "carts": 17095,
+          "roi": 9.346258426620428,
+          "addCost": 2.793501608657501
+        },
+        {
+          "key": "crowd|动销",
+          "label": "人群动销",
+          "primary": 69480.96000000004,
+          "secondary": 515094.6100000001,
+          "carts": 23570,
+          "roi": 7.413464206597028,
+          "addCost": 2.947855748833264
+        },
+        {
+          "key": "keyword|动销",
+          "label": "关键词动销",
+          "primary": 51344.92999999999,
+          "secondary": 950760.080000001,
+          "carts": 31182,
+          "roi": 18.51711707465569,
+          "addCost": 1.6466208068757615
+        },
+        {
+          "key": "crowd|测款",
+          "label": "人群测款",
+          "primary": 20831.359999999993,
+          "secondary": 49641.25000000002,
+          "carts": 4970,
+          "roi": 2.3830057183016393,
+          "addCost": 4.191420523138832
+        },
+        {
+          "key": "crowd|放量",
+          "label": "人群放量",
+          "primary": 31545.27,
+          "secondary": 153659.57,
+          "carts": 11087,
+          "roi": 4.87108114782343,
+          "addCost": 2.845248489221611
+        },
+        {
+          "key": "keyword|放量",
+          "label": "关键词放量",
+          "primary": 3057.4299999999994,
+          "secondary": 64627.72,
+          "carts": 2083,
+          "roi": 21.137923026855894,
+          "addCost": 1.4678012481997116
+        }
+      ],
+      "seasonPoints": [
+        {
+          "key": "2024春",
+          "label": "2024春",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024夏",
+          "label": "2024夏",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024秋",
+          "label": "2024秋",
+          "primary": 15.530000000000001,
+          "secondary": 508.59999999999997,
+          "roi": 32.74951706374758,
+          "addCost": 0.6470833333333333
+        },
+        {
+          "key": "2024冬",
+          "label": "2024冬",
+          "primary": 154.8,
+          "secondary": 1572,
+          "roi": 10.155038759689921,
+          "addCost": 2.6689655172413795
+        },
+        {
+          "key": "2025春",
+          "label": "2025春",
+          "primary": 376.25,
+          "secondary": 8118.969999999999,
+          "roi": 21.578657807308968,
+          "addCost": 1.6358695652173914
+        },
+        {
+          "key": "2025夏",
+          "label": "2025夏",
+          "primary": 341.20000000000005,
+          "secondary": 4659.28,
+          "roi": 13.655568581477137,
+          "addCost": 1.5300448430493276
+        },
+        {
+          "key": "2025秋",
+          "label": "2025秋",
+          "primary": 16088.66,
+          "secondary": 208953.47999999998,
+          "roi": 12.987624823944317,
+          "addCost": 1.9433095784515038
+        },
+        {
+          "key": "2025冬",
+          "label": "2025冬",
+          "primary": 41867.14,
+          "secondary": 416462.64999999997,
+          "roi": 9.947243828931233,
+          "addCost": 2.5799322159230957
+        },
+        {
+          "key": "2026春",
+          "label": "2026春",
+          "primary": 3391.8099999999995,
+          "secondary": 38613.369999999995,
+          "roi": 11.384296290181348,
+          "addCost": 2.27638255033557
+        },
+        {
+          "key": "2026夏",
+          "label": "2026夏",
+          "primary": 593.9100000000001,
+          "secondary": 10782.050000000003,
+          "roi": 18.154349985688068,
+          "addCost": 1.4664444444444447
+        },
+        {
+          "key": "2026秋",
+          "label": "2026秋",
+          "primary": 51735.88,
+          "secondary": 590553.69,
+          "roi": 11.414780032735502,
+          "addCost": 1.975632183908046
+        },
+        {
+          "key": "2026冬",
+          "label": "2026冬",
+          "primary": 178717.44999999998,
+          "secondary": 1309255.08,
+          "roi": 7.325837963780259,
+          "addCost": 3.6051368688600647
+        }
+      ],
+      "seasonSpend": 293282.63,
+      "seasonRevenue": 2589479.17
+    },
+    "d15": {
+      "ui": [
+        {
+          "label": "人群花费",
+          "value": "40.8W",
+          "detail": "近 15 天人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.1",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "7.4",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "22.7W",
+          "detail": "近 15 天关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.9",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "15.7",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "raw": {
+        "crowd": {
+          "spend": 408324.98000000004,
+          "revenue": 1476333.0699999984,
+          "totalRevenue": 3017496.8899999983,
+          "carts": 130310,
+          "clicks": 1228502,
+          "impressions": 20808414,
+          "roi": 7.389939479088441,
+          "cpc": 0.33237632498766795,
+          "addCost": 3.1334892180185716
+        },
+        "keyword": {
+          "spend": 227223.02999999997,
+          "revenue": 2061957.9399999992,
+          "totalRevenue": 3557408.75,
+          "carts": 121338,
+          "clicks": 986106,
+          "impressions": 11398191,
+          "roi": 15.65602197101236,
+          "cpc": 0.23042454867935086,
+          "addCost": 1.8726452554022646
+        }
+      },
+      "planPoints": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 144208.44,
+          "secondary": 1139392.6000000006,
+          "carts": 35129,
+          "roi": 7.901011896391089,
+          "addCost": 4.105110877053147
+        },
+        {
+          "key": "keyword|主推",
+          "label": "关键词主推",
+          "primary": 120890.42,
+          "secondary": 1359208.7500000002,
+          "carts": 51159,
+          "roi": 11.243312331944916,
+          "addCost": 2.363033288375457
+        },
+        {
+          "key": "crowd|动销",
+          "label": "人群动销",
+          "primary": 147173.43,
+          "secondary": 1245416.7100000004,
+          "carts": 52328,
+          "roi": 8.462238802207711,
+          "addCost": 2.8125177725118484
+        },
+        {
+          "key": "keyword|动销",
+          "label": "关键词动销",
+          "primary": 100209.11000000007,
+          "secondary": 2066126.339999999,
+          "carts": 66239,
+          "roi": 20.618148789067156,
+          "addCost": 1.5128415284047174
+        },
+        {
+          "key": "crowd|测款",
+          "label": "人群测款",
+          "primary": 45374.200000000004,
+          "secondary": 162872.22999999992,
+          "carts": 12475,
+          "roi": 3.589533920157268,
+          "addCost": 3.6372104208416838
+        },
+        {
+          "key": "crowd|放量",
+          "label": "人群放量",
+          "primary": 71568.91,
+          "secondary": 469815.3500000001,
+          "carts": 30378,
+          "roi": 6.564517330220624,
+          "addCost": 2.355945421028376
+        },
+        {
+          "key": "keyword|放量",
+          "label": "关键词放量",
+          "primary": 5282.289999999996,
+          "secondary": 127266.46000000008,
+          "carts": 3755,
+          "roi": 24.093046765702027,
+          "addCost": 1.406735019973368
+        }
+      ],
+      "seasonPoints": [
+        {
+          "key": "2024春",
+          "label": "2024春",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024夏",
+          "label": "2024夏",
+          "primary": 0,
+          "secondary": 0,
+          "roi": 0,
+          "addCost": 0
+        },
+        {
+          "key": "2024秋",
+          "label": "2024秋",
+          "primary": 107.89,
+          "secondary": 1666.4,
+          "roi": 15.445361015849477,
+          "addCost": 1.299879518072289
+        },
+        {
+          "key": "2024冬",
+          "label": "2024冬",
+          "primary": 253.72,
+          "secondary": 3853.83,
+          "roi": 15.189303168847548,
+          "addCost": 2.4396153846153847
+        },
+        {
+          "key": "2025春",
+          "label": "2025春",
+          "primary": 758.49,
+          "secondary": 13638.779999999999,
+          "roi": 17.981489538425027,
+          "addCost": 1.554282786885246
+        },
+        {
+          "key": "2025夏",
+          "label": "2025夏",
+          "primary": 701.23,
+          "secondary": 10799.339999999998,
+          "roi": 15.400567574119759,
+          "addCost": 1.3009833024118738
+        },
+        {
+          "key": "2025秋",
+          "label": "2025秋",
+          "primary": 39940.11,
+          "secondary": 571321.53,
+          "roi": 14.304455596141324,
+          "addCost": 1.8594957865822432
+        },
+        {
+          "key": "2025冬",
+          "label": "2025冬",
+          "primary": 89792.07999999999,
+          "secondary": 1041812.8800000001,
+          "roi": 11.602503026993029,
+          "addCost": 2.2548926445845154
+        },
+        {
+          "key": "2026春",
+          "label": "2026春",
+          "primary": 6906.79,
+          "secondary": 86265.39000000001,
+          "roi": 12.489939610151751,
+          "addCost": 2.0853834541062803
+        },
+        {
+          "key": "2026夏",
+          "label": "2026夏",
+          "primary": 1194.9299999999996,
+          "secondary": 23171.050000000003,
+          "roi": 19.391135882436636,
+          "addCost": 1.3306570155902
+        },
+        {
+          "key": "2026秋",
+          "label": "2026秋",
+          "primary": 114979.03000000003,
+          "secondary": 1434029.9700000007,
+          "roi": 12.472100086424458,
+          "addCost": 1.9263341040075062
+        },
+        {
+          "key": "2026冬",
+          "label": "2026冬",
+          "primary": 375168.7799999998,
+          "secondary": 3300882.6999999997,
+          "roi": 8.798393885546664,
+          "addCost": 3.1025427751544354
+        }
+      ],
+      "seasonSpend": 629803.0499999998,
+      "seasonRevenue": 6487441.870000001
+    }
+  },
+  "scenarios": {
+    "planClick": {
+      "products": 15,
+      "gallery": 15,
+      "kpis": [
+        {
+          "label": "人群花费",
+          "value": "7,783.2",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥5.9",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.6",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "6.2",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "4,708.0",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥3.0",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "7.0",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "chart": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 9918.870000000003,
+          "secondary": 59853.380000000005,
+          "carts": 2055,
+          "roi": 6.034294229080529,
+          "addCost": 4.826700729927008
+        }
+      ],
+      "seasonSpend": 12491.230000000001,
+      "channelTotals": {
+        "crowd": {
+          "spend": 7783.210000000002,
+          "revenue": 30162.149999999994,
+          "totalRevenue": 48192.73,
+          "carts": 1309,
+          "clicks": 13387,
+          "impressions": 226541,
+          "roi": 6.19188355447174,
+          "cpc": 0.5814006125345486,
+          "addCost": 5.945920550038198
+        },
+        "keyword": {
+          "spend": 4708.0199999999995,
+          "revenue": 19452.679999999997,
+          "totalRevenue": 32766.280000000002,
+          "carts": 1548,
+          "clicks": 12651,
+          "impressions": 144560,
+          "roi": 6.959673068508631,
+          "cpc": 0.37214607540905853,
+          "addCost": 3.0413565891472865
+        }
+      }
+    },
+    "planDropdown": {
+      "products": 3354,
+      "gallery": 15,
+      "kpis": [
+        {
+          "label": "人群花费",
+          "value": "2.5W",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥3.6",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "5.0",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "1.5W",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥2.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.3",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "11.1",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "chart": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 9918.870000000003,
+          "secondary": 59853.380000000005,
+          "carts": 2055,
+          "roi": 6.034294229080529,
+          "addCost": 4.826700729927008
+        },
+        {
+          "key": "keyword|主推",
+          "label": "关键词主推",
+          "primary": 6398.79,
+          "secondary": 42113.21,
+          "carts": 2126,
+          "roi": 6.581433364745522,
+          "addCost": 3.0097789275634996
+        },
+        {
+          "key": "crowd|动销",
+          "label": "人群动销",
+          "primary": 9941.500000000002,
+          "secondary": 50616.11000000002,
+          "carts": 3285,
+          "roi": 5.091395664638134,
+          "addCost": 3.0263318112633186
+        },
+        {
+          "key": "keyword|动销",
+          "label": "关键词动销",
+          "primary": 8100.369999999992,
+          "secondary": 116760.78999999992,
+          "carts": 4070,
+          "roi": 14.414253916796397,
+          "addCost": 1.9902628992628972
+        },
+        {
+          "key": "crowd|测款",
+          "label": "人群测款",
+          "primary": 3214.320000000001,
+          "secondary": 5664.69,
+          "carts": 819,
+          "roi": 1.7623292018218466,
+          "addCost": 3.924688644688646
+        },
+        {
+          "key": "crowd|放量",
+          "label": "人群放量",
+          "primary": 2155.81,
+          "secondary": 9690.26,
+          "carts": 947,
+          "roi": 4.49495085373943,
+          "addCost": 2.2764625131995775
+        },
+        {
+          "key": "keyword|放量",
+          "label": "关键词放量",
+          "primary": 194.68,
+          "secondary": 4390.290000000001,
+          "carts": 54,
+          "roi": 22.551314978426138,
+          "addCost": 3.6051851851851855
+        }
+      ]
+    },
+    "hiddenDate": {
+      "date": "2026-11-27",
+      "products": 40,
+      "gallery": 40,
+      "kpis": [
+        {
+          "label": "人群花费",
+          "value": "872.5",
+          "detail": "昨日人群推广总花费"
+        },
+        {
+          "label": "人群加购成本",
+          "value": "¥4.3",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "人群CPC",
+          "value": "¥0.4",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "人群ROI",
+          "value": "2.9",
+          "detail": "推广总成交金额 / 推广花费"
+        },
+        {
+          "label": "关键词花费",
+          "value": "143.2",
+          "detail": "昨日关键词推广总花费"
+        },
+        {
+          "label": "关键词加购成本",
+          "value": "¥1.4",
+          "detail": "花费 / 加购数"
+        },
+        {
+          "label": "关键词CPC",
+          "value": "¥0.2",
+          "detail": "花费 / 点击量"
+        },
+        {
+          "label": "关键词ROI",
+          "value": "14.5",
+          "detail": "推广总成交金额 / 推广花费"
+        }
+      ],
+      "planPoints": [
+        {
+          "key": "crowd|主推",
+          "label": "人群主推",
+          "primary": 679.64,
+          "secondary": 1421.9,
+          "carts": 172,
+          "roi": 2.0921370137131423,
+          "addCost": 3.951395348837209
+        },
+        {
+          "key": "crowd|动销",
+          "label": "人群动销",
+          "primary": 192.82,
+          "secondary": 1108,
+          "carts": 32,
+          "roi": 5.746291878435847,
+          "addCost": 6.025625
+        },
+        {
+          "key": "keyword|动销",
+          "label": "关键词动销",
+          "primary": 143.25,
+          "secondary": 2079.67,
+          "carts": 102,
+          "roi": 14.517766143106458,
+          "addCost": 1.4044117647058822
+        }
+      ]
+    },
+    "periodMismatch": {
+      "view": "sales",
+      "salesPeriod": "d30",
+      "visiblePromotionRange": "yesterday",
+      "salesPeriodsActive": false,
+      "kpis": [
+        {
+          "label": "销售额",
+          "value": "2229.8W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "1508.4W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "83.6W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.5%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.48",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "1.00%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥147",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "69.2%",
+          "detail": "退款金额 / 销售额"
+        }
+      ],
+      "galleryCount": 3318
+    },
+    "salesCardMismatch": {
+      "view": "promotion",
+      "visibleRange": "yesterday",
+      "cardSalesPeriod": "d30",
+      "affected": 1071,
+      "examples": [
+        {
+          "id": "1087470800545",
+          "productNo": "C6XY75021",
+          "heroCost": 55255.35,
+          "crowd": 1078.87,
+          "keyword": 717.56
+        },
+        {
+          "id": "1090599864966",
+          "productNo": "C6X313113",
+          "heroCost": 42411.17,
+          "crowd": 1206.65,
+          "keyword": 1085.82
+        },
+        {
+          "id": "1090825294877",
+          "productNo": "K6090539",
+          "heroCost": 41703.08,
+          "crowd": 424.4,
+          "keyword": 327.83
+        },
+        {
+          "id": "1086318551353",
+          "productNo": "K6080682",
+          "heroCost": 36812.61,
+          "crowd": 707.6,
+          "keyword": 671.23
+        },
+        {
+          "id": "1089654678351",
+          "productNo": "C6XS068",
+          "heroCost": 31018.93,
+          "crowd": 657.08,
+          "keyword": 212.92
+        }
+      ]
+    },
+    "hiddenCategories": {
+      "products": 36,
+      "categories": [
+        "无效商品",
+        "短裤",
+        "打底裤",
+        "休闲运动套装"
+      ],
+      "sales7": {
+        "revenue": 1780.47,
+        "quantity": 65,
+        "buyers": 57,
+        "visitors": 1161,
+        "addToCart": 214,
+        "refunds": 1098.3400000000001
+      },
+      "sales30": {
+        "revenue": 10851.66,
+        "quantity": 342,
+        "buyers": 318,
+        "visitors": 9815,
+        "addToCart": 1153,
+        "refunds": 5415.93
+      },
+      "adsYesterday": {
+        "crowd": {
+          "spend": null,
+          "revenue": null,
+          "totalRevenue": null,
+          "carts": null,
+          "clicks": null,
+          "impressions": null,
+          "roi": null,
+          "cpc": null,
+          "addCost": null
+        },
+        "keyword": {
+          "spend": null,
+          "revenue": null,
+          "totalRevenue": null,
+          "carts": null,
+          "clicks": null,
+          "impressions": null,
+          "roi": null,
+          "cpc": null,
+          "addCost": null
+        }
+      }
+    },
+    "ungroupedSeasons": {
+      "products": 562,
+      "sales7": {
+        "revenue": 88464.65000000004,
+        "quantity": 807,
+        "buyers": 704,
+        "visitors": 74196,
+        "addToCart": 3930,
+        "refunds": 49732.84000000001
+      },
+      "sales30": {
+        "revenue": 444267.43999999994,
+        "quantity": 4081,
+        "buyers": 3565,
+        "visitors": 300475,
+        "addToCart": 19234,
+        "refunds": 292512.9999999999
+      },
+      "adsYesterday": {
+        "crowd": {
+          "spend": 102.58000000000001,
+          "revenue": 154.88,
+          "totalRevenue": 589.46,
+          "carts": 45,
+          "clicks": 369,
+          "impressions": 6039,
+          "roi": 5.746344316630922,
+          "cpc": 0.2779945799457995,
+          "addCost": 2.279555555555556
+        },
+        "keyword": {
+          "spend": 374.46000000000004,
+          "revenue": 2972.2599999999998,
+          "totalRevenue": 3742.07,
+          "carts": 218,
+          "clicks": 2282,
+          "impressions": 28416,
+          "roi": 9.99324360412327,
+          "cpc": 0.16409290096406662,
+          "addCost": 1.7177064220183489
+        }
+      }
+    },
+    "unclassifiedPlanTotals": {
+      "rows": 0,
+      "spend": null,
+      "revenue": null
+    },
+    "overlappingPlanNames": {
+      "rows": 0,
+      "examples": []
+    },
+    "zeroRoiCharts": [
+      {
+        "key": "背心吊带",
+        "label": "背心吊带",
+        "primary": 11855.189999999997,
+        "secondary": 0,
+        "roi": 0
+      },
+      {
+        "key": "蕾丝衫/雪纺衫",
+        "label": "蕾丝衫/雪纺衫",
+        "primary": 472.22,
+        "secondary": 0,
+        "roi": 0
+      }
+    ],
+    "adjustmentSample": {
+      "crowd": {
+        "counts": {
+          "💚增加预算": 0,
+          "💙提升消耗": 0,
+          "🤎优化价格": 0,
+          "💛维持预算": 0,
+          "❤️下调预算": 0,
+          "🚫停止推广": 0
+        },
+        "totalMatching": 0,
+        "gallery": 3318
+      },
+      "keyword": {
+        "counts": {
+          "💚增加预算": 0,
+          "💙提升消耗": 0,
+          "🤎优化价格": 0,
+          "💛维持预算": 0,
+          "❤️下调预算": 0,
+          "🚫停止推广": 0
+        },
+        "totalMatching": 0,
+        "gallery": 3318
+      }
+    },
+    "footer": {
+      "all": 3354,
+      "positive7": 1203,
+      "positive30": 1582,
+      "mainFilterFooter": "1,203 / 3,354 款在售",
+      "mainFilterGallery": 15
+    },
+    "multiSeason": [
+      {
+        "id": "1088454796981",
+        "productNo": "C6X313105",
+        "season": "秋季,冬季",
+        "arrivalDate": "2026-10-03",
+        "spend7": 31.79
+      },
+      {
+        "id": "1103286589532",
+        "productNo": "K6100859+K6100855",
+        "season": "秋季,冬季",
+        "arrivalDate": "2026-12-04",
+        "spend7": 1237.48
+      }
+    ],
+    "dimensionRangeScope": {
+      "minimumSales": 10000,
+      "gallery": 99,
+      "overview": 3354,
+      "kpis": [
+        {
+          "label": "销售额",
+          "value": "457.6W",
+          "detail": "支付金额合计"
+        },
+        {
+          "label": "访客数",
+          "value": "327.5W",
+          "detail": "商品访客合计"
+        },
+        {
+          "label": "加购数",
+          "value": "17.3W",
+          "detail": "加购件数合计"
+        },
+        {
+          "label": "加购率",
+          "value": "5.3%",
+          "detail": "加购 / 访客"
+        },
+        {
+          "label": "UV价值",
+          "value": "1.40",
+          "detail": "销售额 / 访客"
+        },
+        {
+          "label": "转化率",
+          "value": "0.91%",
+          "detail": "买家 / 访客"
+        },
+        {
+          "label": "客单价",
+          "value": "¥153",
+          "detail": "销售额 / 买家"
+        },
+        {
+          "label": "退货率",
+          "value": "68.4%",
+          "detail": "退款金额 / 销售额"
+        }
+      ]
+    },
+    "statusGroups": [
+      {
+        "status": "已下架",
+        "count": 1896,
+        "positive7": 48
+      },
+      {
+        "status": "当前在线",
+        "count": 1458,
+        "positive7": 1155
+      }
+    ],
+    "ungroupedReasons": {
+      "missingDate": 0,
+      "missingSeason": 510,
+      "outsideThreeYears": 72
+    },
+    "diagnosisSnapshot": {
+      "latestCrowd": "2026-05-08",
+      "latestKeyword": "2026-05-08",
+      "crowdYesterday": 0,
+      "keywordYesterday": 0
+    },
+    "launchGateCases": [
+      {
+        "period": "new7",
+        "gateWithoutDate": true,
+        "galleryWithoutDate": 3318,
+        "gateWithDate": false,
+        "galleryWithDate": 40
+      },
+      {
+        "period": "new30",
+        "gateWithoutDate": true,
+        "galleryWithoutDate": 3318,
+        "gateWithDate": false,
+        "galleryWithDate": 40
+      }
+    ],
+    "spuStatuses": {
+      "淘汰款": 2389,
+      "空": 882,
+      "部分淘汰": 83
+    },
+    "metadataMismatches": [],
+    "chartGroupsChecked": 216
+  },
+  "categoryTotals": {
+    "d7": {
+      "牛仔裤": {
+        "products": 152,
+        "revenue": 120094.13000000003,
+        "quantity": 809,
+        "buyers": 786,
+        "visitors": 39704,
+        "addToCart": 3348,
+        "refunds": 90039.13999999998,
+        "refundRate": 0.7497380596370526
+      },
+      "毛针织衫": {
+        "products": 521,
+        "revenue": 653487.97,
+        "quantity": 5921,
+        "buyers": 5491,
+        "visitors": 545796,
+        "addToCart": 29653,
+        "refunds": 438397.44999999995,
+        "refundRate": 0.6708577206096081
+      },
+      "羽绒服": {
+        "products": 28,
+        "revenue": 381174.6700000001,
+        "quantity": 1108,
+        "buyers": 989,
+        "visitors": 228783,
+        "addToCart": 9466,
+        "refunds": 297247.42000000004,
+        "refundRate": 0.7798194460298213
+      },
+      "棉衣/棉服": {
+        "products": 69,
+        "revenue": 292267.85,
+        "quantity": 1192,
+        "buyers": 1103,
+        "visitors": 209635,
+        "addToCart": 6997,
+        "refunds": 251639.34000000003,
+        "refundRate": 0.8609887813524479
+      },
+      "毛衣": {
+        "products": 316,
+        "revenue": 991985.52,
+        "quantity": 7148,
+        "buyers": 6551,
+        "visitors": 778883,
+        "addToCart": 38447,
+        "refunds": 693577.0599999997,
+        "refundRate": 0.6991806291688609
+      },
+      "半身裙": {
+        "products": 299,
+        "revenue": 149520.84000000003,
+        "quantity": 1277,
+        "buyers": 1224,
+        "visitors": 103443,
+        "addToCart": 6749,
+        "refunds": 87079.20999999999,
+        "refundRate": 0.5823884483259991
+      },
+      "休闲裤": {
+        "products": 238,
+        "revenue": 180657.87,
+        "quantity": 1257,
+        "buyers": 1193,
+        "visitors": 82991,
+        "addToCart": 5420,
+        "refunds": 135418.68,
+        "refundRate": 0.7495863866877208
+      },
+      "卫衣/绒衫": {
+        "products": 113,
+        "revenue": 134509.47999999998,
+        "quantity": 1013,
+        "buyers": 924,
+        "visitors": 82806,
+        "addToCart": 5385,
+        "refunds": 83008.12000000002,
+        "refundRate": 0.6171172470520296
+      },
+      "连衣裙": {
+        "products": 232,
+        "revenue": 521270.43999999994,
+        "quantity": 4131,
+        "buyers": 3315,
+        "visitors": 411838,
+        "addToCart": 22146,
+        "refunds": 307870.9800000001,
+        "refundRate": 0.5906166096815314
+      },
+      "短外套": {
+        "products": 143,
+        "revenue": 261259.18000000002,
+        "quantity": 1171,
+        "buyers": 1097,
+        "visitors": 196580,
+        "addToCart": 8024,
+        "refunds": 233214.06999999998,
+        "refundRate": 0.8926540686532046
+      },
+      "T恤": {
+        "products": 677,
+        "revenue": 374714.87000000005,
+        "quantity": 4543,
+        "buyers": 4357,
+        "visitors": 272659,
+        "addToCart": 18159,
+        "refunds": 214024.56999999998,
+        "refundRate": 0.571166471189147
+      },
+      "马夹": {
+        "products": 45,
+        "revenue": 249414.05,
+        "quantity": 1514,
+        "buyers": 1300,
+        "visitors": 133720,
+        "addToCart": 9566,
+        "refunds": 135536.80000000002,
+        "refundRate": 0.5434208698347187
+      },
+      "时尚套装": {
+        "products": 75,
+        "revenue": 93417.37,
+        "quantity": 803,
+        "buyers": 507,
+        "visitors": 65942,
+        "addToCart": 3969,
+        "refunds": 51544.45,
+        "refundRate": 0.5517651588778404
+      },
+      "衬衫": {
+        "products": 207,
+        "revenue": 57131.20000000001,
+        "quantity": 566,
+        "buyers": 531,
+        "visitors": 39241,
+        "addToCart": 2610,
+        "refunds": 36013.56,
+        "refundRate": 0.6303658946425069
+      },
+      "背心吊带": {
+        "products": 131,
+        "revenue": 11855.189999999997,
+        "quantity": 158,
+        "buyers": 141,
+        "visitors": 15714,
+        "addToCart": 934,
+        "refunds": 6164.58,
+        "refundRate": 0.519989979072457
+      },
+      "西装": {
+        "products": 16,
+        "revenue": 4576.110000000001,
+        "quantity": 21,
+        "buyers": 21,
+        "visitors": 2022,
+        "addToCart": 105,
+        "refunds": 7100.289999999999,
+        "refundRate": 1.5515995026343332
+      },
+      "风衣": {
+        "products": 13,
+        "revenue": 17928.92,
+        "quantity": 68,
+        "buyers": 66,
+        "visitors": 11612,
+        "addToCart": 491,
+        "refunds": 21488.78,
+        "refundRate": 1.1985540679527824
+      },
+      "皮衣": {
+        "products": 14,
+        "revenue": 6771.75,
+        "quantity": 23,
+        "buyers": 22,
+        "visitors": 4275,
+        "addToCart": 153,
+        "refunds": 5605.780000000001,
+        "refundRate": 0.827818510724702
+      },
+      "短裤": {
+        "products": 5,
+        "revenue": 0,
+        "quantity": 0,
+        "buyers": 0,
+        "visitors": 8,
+        "addToCart": 0,
+        "refunds": 0,
+        "refundRate": null
+      },
+      "蕾丝衫/雪纺衫": {
+        "products": 3,
+        "revenue": 472.22,
+        "quantity": 7,
+        "buyers": 7,
+        "visitors": 1003,
+        "addToCart": 38,
+        "refunds": 190.77,
+        "refundRate": 0.403985430519673
+      },
+      "皮草": {
+        "products": 14,
+        "revenue": 59909.62,
+        "quantity": 241,
+        "buyers": 222,
+        "visitors": 39074,
+        "addToCart": 1287,
+        "refunds": 47631.44000000001,
+        "refundRate": 0.7950549511080192
+      },
+      "毛呢外套": {
+        "products": 12,
+        "revenue": 12109.14,
+        "quantity": 35,
+        "buyers": 35,
+        "visitors": 7933,
+        "addToCart": 294,
+        "refunds": 7988.209999999999,
+        "refundRate": 0.6596843376160486
+      },
+      "无效商品": {
+        "products": 29,
+        "revenue": 1780.47,
+        "quantity": 65,
+        "buyers": 57,
+        "visitors": 1151,
+        "addToCart": 214,
+        "refunds": 1098.3400000000001,
+        "refundRate": 0.6168820592315513
+      },
+      "休闲运动套装": {
+        "products": 1,
+        "revenue": null,
+        "quantity": null,
+        "buyers": null,
+        "visitors": null,
+        "addToCart": null,
+        "refunds": null,
+        "refundRate": null
+      },
+      "打底裤": {
+        "products": 1,
+        "revenue": 0,
+        "quantity": 0,
+        "buyers": 0,
+        "visitors": 2,
+        "addToCart": 0,
+        "refunds": 0,
+        "refundRate": null
+      }
+    },
+    "d30": {
+      "牛仔裤": {
+        "products": 152,
+        "revenue": 653759.9099999998,
+        "quantity": 4480,
+        "buyers": 4335,
+        "visitors": 220581,
+        "addToCart": 17940,
+        "refunds": 498364.1600000002,
+        "refundRate": 0.7623045591767784
+      },
+      "毛针织衫": {
+        "products": 521,
+        "revenue": 3306695.17,
+        "quantity": 30850,
+        "buyers": 28617,
+        "visitors": 2528847,
+        "addToCart": 142956,
+        "refunds": 2314248.8400000003,
+        "refundRate": 0.6998676082984693
+      },
+      "羽绒服": {
+        "products": 28,
+        "revenue": 1760096.8800000001,
+        "quantity": 5364,
+        "buyers": 4953,
+        "visitors": 889917,
+        "addToCart": 39583,
+        "refunds": 1116110.14,
+        "refundRate": 0.6341185832907106
+      },
+      "棉衣/棉服": {
+        "products": 69,
+        "revenue": 1484629.9700000007,
+        "quantity": 6095,
+        "buyers": 5684,
+        "visitors": 994394,
+        "addToCart": 39172,
+        "refunds": 1115524.8699999999,
+        "refundRate": 0.7513824269625915
+      },
+      "毛衣": {
+        "products": 316,
+        "revenue": 5097690.960000001,
+        "quantity": 37519,
+        "buyers": 34572,
+        "visitors": 3753919,
+        "addToCart": 196207,
+        "refunds": 3400345.3899999997,
+        "refundRate": 0.6670363928848286
+      },
+      "半身裙": {
+        "products": 299,
+        "revenue": 618835.3100000003,
+        "quantity": 5447,
+        "buyers": 5163,
+        "visitors": 442683,
+        "addToCart": 28430,
+        "refunds": 420235.89999999985,
+        "refundRate": 0.6790755039495074
+      },
+      "休闲裤": {
+        "products": 238,
+        "revenue": 954301.1300000004,
+        "quantity": 6823,
+        "buyers": 6545,
+        "visitors": 427948,
+        "addToCart": 29497,
+        "refunds": 685588.69,
+        "refundRate": 0.7184196564872555
+      },
+      "卫衣/绒衫": {
+        "products": 113,
+        "revenue": 569601.3599999999,
+        "quantity": 4257,
+        "buyers": 3836,
+        "visitors": 372700,
+        "addToCart": 23241,
+        "refunds": 352355.45,
+        "refundRate": 0.618600085505414
+      },
+      "连衣裙": {
+        "products": 232,
+        "revenue": 2029670.9899999993,
+        "quantity": 17487,
+        "buyers": 14171,
+        "visitors": 1484453,
+        "addToCart": 89647,
+        "refunds": 1464044.7199999997,
+        "refundRate": 0.7213212029009688
+      },
+      "短外套": {
+        "products": 143,
+        "revenue": 1581028.7299999997,
+        "quantity": 7250,
+        "buyers": 6728,
+        "visitors": 1128539,
+        "addToCart": 46333,
+        "refunds": 1297661.3299999994,
+        "refundRate": 0.8207702398931104
+      },
+      "T恤": {
+        "products": 677,
+        "revenue": 1994553.5199999993,
+        "quantity": 24407,
+        "buyers": 23234,
+        "visitors": 1445585,
+        "addToCart": 95992,
+        "refunds": 1272170.1899999997,
+        "refundRate": 0.6378220374853617
+      },
+      "马夹": {
+        "products": 45,
+        "revenue": 974401.5999999999,
+        "quantity": 6286,
+        "buyers": 5449,
+        "visitors": 540596,
+        "addToCart": 37799,
+        "refunds": 585554.7300000002,
+        "refundRate": 0.6009377755537351
+      },
+      "时尚套装": {
+        "products": 75,
+        "revenue": 357709.82999999996,
+        "quantity": 3121,
+        "buyers": 2043,
+        "visitors": 241227,
+        "addToCart": 16366,
+        "refunds": 204085.68,
+        "refundRate": 0.570534167316565
+      },
+      "衬衫": {
+        "products": 207,
+        "revenue": 292227.29,
+        "quantity": 2920,
+        "buyers": 2745,
+        "visitors": 187027,
+        "addToCart": 13446,
+        "refunds": 222395.27000000002,
+        "refundRate": 0.7610352544418423
+      },
+      "背心吊带": {
+        "products": 131,
+        "revenue": 51914.93000000002,
+        "quantity": 706,
+        "buyers": 634,
+        "visitors": 59568,
+        "addToCart": 3466,
+        "refunds": 40424.400000000016,
+        "refundRate": 0.7786661756069015
+      },
+      "西装": {
+        "products": 16,
+        "revenue": 25402.94,
+        "quantity": 118,
+        "buyers": 113,
+        "visitors": 19440,
+        "addToCart": 824,
+        "refunds": 19168.690000000002,
+        "refundRate": 0.7545854928602753
+      },
+      "风衣": {
+        "products": 13,
+        "revenue": 160152.93999999997,
+        "quantity": 640,
+        "buyers": 622,
+        "visitors": 70885,
+        "addToCart": 3817,
+        "refunds": 161676.19000000003,
+        "refundRate": 1.0095112209616637
+      },
+      "皮衣": {
+        "products": 14,
+        "revenue": 43649.84,
+        "quantity": 149,
+        "buyers": 135,
+        "visitors": 17944,
+        "addToCart": 781,
+        "refunds": 36147.45,
+        "refundRate": 0.8281233104176327
+      },
+      "短裤": {
+        "products": 5,
+        "revenue": 0,
+        "quantity": 0,
+        "buyers": 0,
+        "visitors": 39,
+        "addToCart": 0,
+        "refunds": 0,
+        "refundRate": null
+      },
+      "蕾丝衫/雪纺衫": {
+        "products": 3,
+        "revenue": 9862.9,
+        "quantity": 150,
+        "buyers": 144,
+        "visitors": 8827,
+        "addToCart": 542,
+        "refunds": 6802.31,
+        "refundRate": 0.6896866033316774
+      },
+      "皮草": {
+        "products": 14,
+        "revenue": 277447.17,
+        "quantity": 1136,
+        "buyers": 1057,
+        "visitors": 208420,
+        "addToCart": 7286,
+        "refunds": 185254.80999999994,
+        "refundRate": 0.6677120188322697
+      },
+      "毛呢外套": {
+        "products": 12,
+        "revenue": 43813.18,
+        "quantity": 139,
+        "buyers": 133,
+        "visitors": 31109,
+        "addToCart": 1137,
+        "refunds": 36957.91,
+        "refundRate": 0.8435340689719396
+      },
+      "无效商品": {
+        "products": 29,
+        "revenue": 10851.66,
+        "quantity": 342,
+        "buyers": 318,
+        "visitors": 9670,
+        "addToCart": 1149,
+        "refunds": 5415.93,
+        "refundRate": 0.49908769718181367
+      },
+      "休闲运动套装": {
+        "products": 1,
+        "revenue": 0,
+        "quantity": 0,
+        "buyers": 0,
+        "visitors": 99,
+        "addToCart": 4,
+        "refunds": 0,
+        "refundRate": null
+      },
+      "打底裤": {
+        "products": 1,
+        "revenue": 0,
+        "quantity": 0,
+        "buyers": 0,
+        "visitors": 7,
+        "addToCart": 0,
+        "refunds": 0,
+        "refundRate": null
+      }
+    }
+  },
+  "codeFilesChanged": [
+    "C:\\Users\\Administrator\\Desktop\\运营中心\\backend\\src\\taobao-cache.ts"
+  ]
+}

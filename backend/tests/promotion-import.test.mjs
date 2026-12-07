@@ -92,14 +92,16 @@ test('preserves zero, null placeholders and unsigned BIGINT counts without preci
   assert.equal(signed[4], '-1.24'); assert.equal(signed[9], '1234'); assert.equal(signed[8], '0.00000010')
 })
 
-test('rejects invalid values, keeps the first identical row and retains different metrics', () => {
+test('rejects invalid values and preserves row order for last-upload-wins business keys', () => {
   assert.throws(() => parsePromotionFile(workbook([promotionHeaders.slice(0, -1), row.slice(0, -1)]), '推广.xlsx'), /缺少字段：直接成交金额/)
   const duplicate = parsePromotionFile(workbook([promotionHeaders, row, row]), '推广.xlsx')
-  assert.equal(duplicate.rows.length, 1)
+  assert.equal(duplicate.rows.length, 2)
   assert.equal(duplicate.duplicates.length, 0)
-  assert.equal(duplicate.duplicateRows, 1)
+  assert.equal(duplicate.duplicateRows, undefined)
   const differentMetrics = [...row]; differentMetrics[4] = '200'
-  assert.equal(parsePromotionFile(workbook([promotionHeaders, row, differentMetrics, row]), '推广.xlsx').rows.length, 2)
+  assert.equal(parsePromotionFile(workbook([promotionHeaders, row, differentMetrics, row]), '推广.xlsx').rows.length, 3)
+  const changed = [...row]; changed[16] = '8888'
+  assert.deepEqual(parsePromotionFile(workbook([promotionHeaders, row, changed, row]), '推广.xlsx').rows.map(r => r[16]), ['5500.56', '8888.00', '5500.56'])
   for (const [column, value, pattern] of [
     [0, '2026-02-30', /日期/], [0, 46351, /日期/], [1, '', /场景名字/], [2, '', /计划名字/],
     [3, '', /主体ID/], [3, '1.0997e12', /主体ID/], [3, 9007199254740992, /主体ID/],
@@ -121,10 +123,13 @@ test('writes only the promotion table in one transaction and rolls back a failed
   database.getConnection = async () => ({
     beginTransaction: async () => events.push('begin'),
     query: async (sql, values) => {
-      assert.ok(sql.startsWith('INSERT INTO `推广表`'))
+      if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }], []]
+      if (sql.startsWith('UPDATE `库存下单批次`')) return [{ affectedRows: 1 }, []]
+      if (sql.startsWith('SELECT')) return [[], []]
+      assert.ok(sql.startsWith('INSERT INTO `推广数据`'))
       assert.ok(sql.includes('`商品ID`')); assert.ok(!sql.includes('`主体ID`'))
       for (const field of promotionColumns) assert.ok(sql.includes('`' + field + '`'))
-      assert.match(sql, /ON DUPLICATE KEY UPDATE `记录ID` = `记录ID`/)
+      assert.match(sql, /ON DUPLICATE KEY UPDATE `平均点击花费`=VALUES\(`平均点击花费`\)/)
       events.push(values[0].length)
       if (fail && events.filter((item) => typeof item === 'number').length === 2) throw new Error('batch failed')
       return [{ affectedRows: values[0].length }, []]
@@ -133,7 +138,7 @@ test('writes only the promotion table in one transaction and rolls back a failed
   })
   const parsed = { rows: Array.from({ length: 251 }, (_, i) => expected.map((value, c) => c === 3 ? String(1099699999999 + i) : value)), skippedRows: 0 }
   try {
-    assert.deepEqual(await importPromotion(parsed), { table: '推广表', rows: 251, skippedRows: 0, batches: 1 })
+    assert.deepEqual(await importPromotion(parsed), { table: '推广数据', rows: 251, readRows: 251, uploadedRows: 251, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
     assert.deepEqual(events, ['begin', 250, 1, 'commit', 'release'])
     events.length = 0; fail = true
     await assert.rejects(importPromotion(parsed), /batch failed/)

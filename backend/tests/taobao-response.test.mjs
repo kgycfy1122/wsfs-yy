@@ -7,7 +7,8 @@ import { createTaobaoResponder } from '../dist/taobao-response.js'
 test('dashboard representations preserve full details, project gallery fields, and update by generation', async () => {
   let serializations = 0
   let dashboard = { products: [{ id: '1', name: '商品', sales: { d7: { revenue: 0 } },
-    promotions: { d7: { crowd: { spend: null } } }, crowdDiagnosis: '保留诊断', crowdDiagnosisDate: '2026-12-01',
+    promotions: { d7: { crowd: { spend: null } } }, promotionPlans: [{ name: '原始主推', channel: 'crowd', metrics: { yesterday: { spend: 10 } } }],
+    crowdDiagnosis: '保留诊断', crowdDiagnosisDate: '2026-12-01', designer: '于琪',
     businessConsult: { visitors: 100 }, diagnosis: { internal: true }, taobaoUrl: 'https://example.com' }],
     totalCount: 1, statisticsDate: '2026-12-01', toJSON() { serializations++; const { toJSON, ...data } = this; return data } }
   const send = createTaobaoResponder()
@@ -29,8 +30,10 @@ test('dashboard representations preserve full details, project gallery fields, a
     const data = await gallery.json()
     assert.equal(data.totalCount, 1)
     assert.equal(data.products[0].crowdDiagnosis, '保留诊断')
+    assert.equal(data.products[0].designer, '于琪', 'gallery owner survives response projection')
     assert.equal(data.products[0].crowdDiagnosisDate, '2026-12-01')
     assert.equal(data.products[0].promotions.d7.crowd.spend, null)
+    assert.equal(data.products[0].promotionPlans[0].metrics.yesterday.spend, 10)
     assert.equal('businessConsult' in data.products[0], false)
     assert.equal('diagnosis' in data.products[0], false)
     assert.equal('taobaoUrl' in data.products[0], false)

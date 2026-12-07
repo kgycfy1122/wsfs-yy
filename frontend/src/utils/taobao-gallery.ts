@@ -2,8 +2,8 @@ import type { HistoryState, LocationQuery } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, reactive, watch } from 'vue'
 import type { PromotionRange, SalesPeriod, TaobaoGalleryProduct } from '../api/taobao'
-import { taobaoPromotionMetrics, taobaoPromotionRoi } from './taobao-metrics'
-import { matchesTaobaoPlan } from './taobao-plans'
+import { taobaoPromotionMetrics, taobaoPromotionRoi, taobaoSalesMetrics } from './taobao-metrics'
+import { matchesTaobaoPromotionPlan, taobaoSelectedPlan } from './taobao-promotion-plans'
 import { adjustmentText, spuStatusValue, taobaoSortOptions, withinRange } from './taobao-filters'
 import { matchesYesterdayAdjustment, yesterdayDiagnosisDate } from './taobao-diagnosis-date'
 
@@ -59,6 +59,30 @@ export function createTaobaoGalleryState(): TaobaoGalleryState {
   }
 }
 
+export function setTaobaoGalleryMetricTab(state: TaobaoGalleryState, next: TaobaoMetricTab) {
+  state.galleryMetricTab = next
+  state.view = next === 'sales' ? 'sales' : 'promotion'
+  state.adAdjustments = []
+  state.sortBy = next === 'sales' ? 'sales' : 'spend'
+}
+
+export function setTaobaoDashboardView(state: TaobaoGalleryState, view: TaobaoGalleryState['view']) {
+  setTaobaoGalleryMetricTab(state, view === 'sales' ? 'sales' : state.galleryMetricTab === 'sales' ? 'crowd' : state.galleryMetricTab)
+}
+
+export function reconcileTaobaoGalleryCategories(
+  state: Pick<TaobaoGalleryState, 'selectedCategories'>,
+  products: readonly Pick<TaobaoGalleryProduct, 'category'>[],
+) {
+  if (!products.length || !state.selectedCategories.length) return false
+  const available = new Set(products.filter(product => !hiddenTaobaoCategories.has(product.category ?? ''))
+    .map(product => product.category || '未分类'))
+  const selected = state.selectedCategories.filter(category => available.has(category))
+  if (selected.length === state.selectedCategories.length) return false
+  state.selectedCategories = selected
+  return true
+}
+
 export function readTaobaoGalleryState(query: LocationQuery): TaobaoGalleryState {
   const state = createTaobaoGalleryState()
   if (typeof query.gallery !== 'string') return state
@@ -84,6 +108,10 @@ export function readTaobaoGalleryState(query: LocationQuery): TaobaoGalleryState
   if (value.galleryMetricTab === 'crowd' || value.galleryMetricTab === 'keyword') state.galleryMetricTab = value.galleryMetricTab
   if (value.period === 'd30' || value.period === 'new7' || value.period === 'new30') state.period = value.period
   if (value.promotionRange === 'yesterday' || value.promotionRange === 'd15') state.promotionRange = value.promotionRange
+  if (state.galleryMetricTab !== 'sales') state.view = 'promotion'
+  else if (state.view === 'promotion') state.galleryMetricTab = 'crowd'
+  state.planFilter = taobaoSelectedPlan(state)
+  state.adPlanFilter = ''
   if (value.diagnosisTab === 'keyword') state.diagnosisTab = value.diagnosisTab
   if (value.sortOrder === 'asc') state.sortOrder = value.sortOrder
   state.sortBy = taobaoSortOptions(state.galleryMetricTab).find((option) => option.value === value.sortBy)?.value
@@ -117,6 +145,7 @@ export function useTaobaoGalleryState() {
   }
 
   const state = reactive(restore())
+  watch(() => state.galleryMetricTab, tab => { state.view = tab === 'sales' ? 'sales' : 'promotion' }, { flush: 'sync' })
   const serialized = computed(() => JSON.stringify(state))
   const navigationState = computed<HistoryState>(() => ({ [galleryHistoryKey]: serialized.value }))
 
@@ -157,16 +186,18 @@ export function matchesTaobaoAdjustment(product: TaobaoGalleryProduct, tab: Taob
   return Boolean(adjustment?.includes(adjustmentText(value)))
 }
 
-export function matchesTaobaoOverview(product: TaobaoGalleryProduct, state: TaobaoGalleryState) {
+export function matchesTaobaoOverview(product: TaobaoGalleryProduct, state: TaobaoGalleryState, includePlan = true) {
   const date = product.arrivalDate?.slice(0, 10) ?? ''
   if (state.selectedCategories.length && !state.selectedCategories.includes(product.category || '未分类')) return false
   if (state.season && product.season?.match(/[春夏秋冬]/)?.[0] !== state.season) return false
   if (state.seasonYear && date.slice(0, 4) !== state.seasonYear) return false
   if (state.level && product.level !== state.level) return false
-  if (state.arrivalFrom && date < state.arrivalFrom) return false
-  if (state.arrivalTo && date > state.arrivalTo) return false
-  if (state.arrivalDate && date !== state.arrivalDate) return false
-  return matchesTaobaoPlan(product, state.planFilter)
+  if (state.view === 'sales') {
+    if (state.arrivalFrom && date < state.arrivalFrom) return false
+    if (state.arrivalTo && date > state.arrivalTo) return false
+    if (state.arrivalDate && date !== state.arrivalDate) return false
+  }
+  return !includePlan || matchesTaobaoPromotionPlan(product, taobaoSelectedPlan(state), state.view === 'sales' ? state.period : state.promotionRange)
 }
 
 export function matchesTaobaoDimensions(product: TaobaoGalleryProduct, state: TaobaoDimensionFilters) {
@@ -177,12 +208,12 @@ export function matchesTaobaoDimensions(product: TaobaoGalleryProduct, state: Ta
 
 export function matchesTaobaoGalleryBase(product: TaobaoGalleryProduct, state: TaobaoGalleryState, includeRanges = true) {
   if (hiddenTaobaoCategories.has(product.category ?? '')) return false
-  if (!matchesTaobaoPlan(product, state.adPlanFilter)) return false
+  if (!matchesTaobaoPromotionPlan(product, taobaoSelectedPlan(state), state.view === 'sales' ? state.period : state.promotionRange)) return false
   const query = state.keyword.trim().toLocaleLowerCase()
   if (query && !`${product.name} ${product.productNo ?? ''} ${product.id}`.toLocaleLowerCase().includes(query)) return false
   if (!includeRanges) return true
   const promotion = state.galleryMetricTab === 'sales'
-    ? product.sales[state.period].promotionCost : taobaoPromotionMetrics(product, state)[state.galleryMetricTab].spend
+    ? taobaoSalesMetrics(product, state).promotionCost : taobaoPromotionMetrics(product, state)[state.galleryMetricTab].spend
   return withinRange(product.sales[state.period].revenue, state.minSales, state.maxSales)
     && withinRange(promotion, state.minPromotion, state.maxPromotion)
 }
@@ -199,7 +230,7 @@ function ratio(numerator: number | null, denominator: number | null) {
 
 export function taobaoProductSortValue(product: TaobaoGalleryProduct, state: TaobaoGalleryState) {
   if (state.galleryMetricTab === 'sales') {
-    const item = product.sales[state.period]
+    const item = taobaoSalesMetrics(product, state)
     if (state.sortBy === 'rankChange') return product.rankChange
     if (state.sortBy === 'salesChange') return product.salesChange
     if (state.sortBy === 'visitors') return item.visitors

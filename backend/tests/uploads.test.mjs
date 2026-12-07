@@ -20,12 +20,16 @@ let failImport = false
 let failAtWrite = null
 let commits = 0
 let rollbacks = 0
-database.execute = async (sql, [id]) => sql.includes('upload_imports') ? [[], []] : [[{ role: id === 'admin' ? 'admin' : 'operator', is_active: 1 }], []]
+database.execute = async (sql, [id]) => sql.includes('上传导入记录') ? [[], []] : [[{ role: id === 'admin' ? 'admin' : 'operator', is_active: 1 }], []]
 database.getConnection = async () => ({
   beginTransaction: async () => {},
   query: async (sql, values) => {
+      if (sql.startsWith('UPDATE `库存下单批次`')) return [{ affectedRows: 1 }, []]
     if (failImport || imports.length === failAtWrite) throw new Error('Simulated database failure')
+    if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }], []]
+    if (sql.startsWith('SELECT CAST(MAX(`统计日期`)')) return [[{ as_of: null }], []]
     if (sql.startsWith('SELECT')) return [[], []]
+    if (sql.includes('SELECT source.style')) return [{ affectedRows: 0 }, []]
     imports.push({ sql, values })
     return [{ affectedRows: values[0].length }, []]
   },
@@ -44,13 +48,14 @@ const server = await new Promise((resolve) => {
 })
 const base = `http://127.0.0.1:${server.address().port}/uploads`
 const origin = config.allowedOrigins[0]
-const csv = Buffer.from('\uFEFF宝贝ID,宝贝分类,淘宝类目,宝贝一口价,类目属性,主图位置1\r\n1099699999999,2026-11-20;毛衣,女装>毛衣,199.90,上市年份季节：2026年冬季,https://example.com/product.jpg\r\n')
+const csv = Buffer.from('\uFEFF款号,产品类目,季节,上新日期\r\n001A,毛衣,冬季,2026-11-20\r\n')
 const promotionRow = ['2026-11-25', '人群推广', '冬季计划', '1099699999999', 100, 0.2, 2, 4.45, '12.5%', 50, 10, '1%', 500, '2%', 10, 2, 445, '40%', 4, 10, 50000, 100]
 const promotionCsv = Buffer.from('\uFEFF' + XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet([promotionHeaders, promotionRow])))
 const operationsRow = ['2026-11-25', '1099699999999', '冬季毛衣', 'K6090540', '在售', 10, 20, 1, 2, 2, 1, 1, 100, '2.5%', 1, 1, 100, '1%', 1, 0, 0, 10, 0, 100, 100, 1]
 const operationsCsv = Buffer.from('\uFEFF' + XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet([operationsHeaders, operationsRow])))
+const inventoryCsv = Buffer.from('\uFEFF商品编码,款式编码,实际库存数,7天销量,销退在途数\r\nINV-0001,STYLE-01,-2,0,1.25\r\n')
 const operationsXlsBook = XLSX.utils.book_new()
-XLSX.utils.book_append_sheet(operationsXlsBook, XLSX.utils.aoa_to_sheet([operationsHeaders, operationsRow]), '运营主表')
+XLSX.utils.book_append_sheet(operationsXlsBook, XLSX.utils.aoa_to_sheet([operationsHeaders, operationsRow]), '参谋数据')
 const operationsXlsBytes = XLSX.write(operationsXlsBook, { bookType: 'biff8', type: 'buffer' })
 
 async function upload(kind, name, body, extraHeaders = {}) {
@@ -79,9 +84,9 @@ test('requires an authenticated administrator for configuration and uploads', as
   assert.deepEqual(await response.json(), { extensions: ['.csv', '.xls', '.xlsx'], maxBytes: 8192 })
 })
 
-test('separates all three categories and preserves Chinese filenames and bytes', async () => {
-  for (const kind of ['product-images', 'operations', 'promotion']) {
-    const source = kind === 'promotion' ? promotionCsv : kind === 'operations' ? operationsCsv : csv
+test('separates all four categories and preserves Chinese filenames and bytes', async () => {
+  for (const kind of ['product-images', 'operations', 'promotion', 'inventory']) {
+    const source = kind === 'promotion' ? promotionCsv : kind === 'operations' ? operationsCsv : kind === 'inventory' ? inventoryCsv : csv
     const response = await upload(kind, '运营表（最新）.CSV', source)
     assert.equal(response.status, 201)
     const { file, imported } = await response.json()
@@ -94,18 +99,22 @@ test('separates all three categories and preserves Chinese filenames and bytes',
     assert.equal(metadata.originalName, file.originalName)
     assert.ok(!('path' in file))
     if (kind === 'product-images') {
-      assert.deepEqual(imported, { table: '商品主图表', rows: 1, skippedRows: 0, batches: 1 })
-      assert.deepEqual(imports.at(-1).values[0][0], ['1099699999999', '2026-11-20', '毛衣', '毛衣', '199.90', '冬季', 'https://example.com/product.jpg'])
+      assert.deepEqual(imported, { table: 'SPU明细', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
+      assert.deepEqual(imports.at(-1).values[0][0], ['001A','毛衣','冬季','2026-11-20'])
     } else if (kind === 'promotion') {
-      assert.deepEqual(imported, { table: '推广表', rows: 1, skippedRows: 0, batches: 1 })
+      assert.deepEqual(imported, { table: '推广数据', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
       const inserted = imports.at(-1)
-      assert.ok(inserted.sql.startsWith('INSERT INTO `推广表`'))
+      assert.ok(inserted.sql.startsWith('INSERT INTO `推广数据`'))
       assert.equal(inserted.values[0][0][3], '1099699999999')
       assert.equal(inserted.values[0][0][8], '0.12500000')
+    } else if (kind === 'inventory') {
+      assert.deepEqual(imported, { table: '商品库存', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
+      assert.match(imports.at(-1).sql, /^INSERT INTO `商品库存`/)
+      assert.deepEqual(imports.at(-1).values[0][0], ['INV-0001', 'STYLE-01', '-2', '0', '1.2500'])
     } else {
-      assert.deepEqual(imported, { table: '运营主表', rows: 1, skippedRows: 0, batches: 1 })
+      assert.deepEqual(imported, { table: '参谋数据', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
       const inserted = imports.at(-1)
-      assert.ok(inserted.sql.startsWith('INSERT INTO `运营主表`'))
+      assert.ok(inserted.sql.startsWith('INSERT INTO `参谋数据`'))
       assert.deepEqual(inserted.values[0][0], ['2026-11-25', '1099699999999', '冬季毛衣', 'K6090540', '在售', '10', '20', '1', '2', '2', '1', '1', '100.00', '0.02500000', '1', '1', '100.00', '0.01000000', '1', '0', '0.00', '10.0000', '0.00', '100.00', '100.00', '1'])
     }
   }
@@ -114,7 +123,7 @@ test('separates all three categories and preserves Chinese filenames and bytes',
 test('accepts Excel XLS exports and keeps same-name uploads separately', async () => {
   const ids = []
   for (let index = 0; index < 2; index++) {
-    const response = await upload('operations', '运营主表.xls', operationsXlsBytes)
+    const response = await upload('operations', '参谋数据.xls', operationsXlsBytes)
     assert.equal(response.status, 201)
     const { file } = await response.json()
     ids.push(file.id)
@@ -151,7 +160,7 @@ test('validates all product image fields before writing or archiving a file', as
   const writes = imports.length
   const response = await upload('product-images', '缺列.csv', Buffer.from('宝贝ID,宝贝分类\n123,毛衣'))
   assert.equal(response.status, 400)
-  assert.match((await response.json()).error.message, /缺少字段.*淘宝类目.*主图位置1/)
+  assert.match((await response.json()).error.message, /缺少字段.*款号/)
   assert.deepEqual(await readdir(join(directory, 'product-images')), before)
   assert.equal(imports.length, writes)
 })
@@ -195,7 +204,7 @@ test('streams batch progress and a final result while preserving ordinary JSON u
     assert.deepEqual(progress.map((item) => [item.batch, item.processedRows]), [[1, 0], [1, 2], [2, 2], [2, 4], [3, 4], [3, 5]])
     assert.ok(progress.every((item) => item.totalBatches === 3 && item.totalRows === 5))
     assert.equal(events.at(-1).type, 'complete')
-    assert.deepEqual(events.at(-1).result.imported, { table: '推广表', rows: 5, skippedRows: 0, batches: 3 })
+    assert.deepEqual(events.at(-1).result.imported, { table: '推广数据', rows: 5, readRows: 5, uploadedRows: 5, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 3 })
     assert.deepEqual(imports.slice(start).map((item) => item.values[0].length), [2, 2, 1])
   } finally { config.uploadImportBatchRows = originalBatchRows }
 })
@@ -220,4 +229,9 @@ test('streams an error after a later batch fails, rolls back once and removes th
     assert.equal(rollbacks, beforeRollbacks + 1)
     assert.deepEqual(await readdir(join(directory, 'promotion')), beforeFiles)
   } finally { config.uploadImportBatchRows = originalBatchRows; failAtWrite = null }
+})
+
+test('upload undo endpoint is removed', async () => {
+  const response = await fetch(`${base}/sessions/00000000-0000-4000-8000-000000000000/undo`, { method: 'POST', headers: { 'X-Test-User': 'admin', Origin: origin } })
+  assert.equal(response.status, 404)
 })

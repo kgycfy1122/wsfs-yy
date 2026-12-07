@@ -39,7 +39,11 @@ test('reads and imports a complete 50001-row CSV across the former hard limit', 
   const progress = []
   database.getConnection = async () => ({
     beginTransaction: async () => {},
-    query: async (_sql, [values]) => {
+    query: async (_sql, [values] = []) => {
+      if (_sql.includes('GET_LOCK(')) return [[{ acquired: 1 }], []]
+      if (_sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }], []]
+      if (_sql.startsWith('UPDATE `库存下单批次`')) return [{ affectedRows: 1 }, []]
+      if (_sql.startsWith('SELECT')) return [[], []]
       if (processed >= failAfter) throw new Error('later batch failed')
       for (const value of values) {
         assert.equal(value[3], String(1099700000000 + processed++))

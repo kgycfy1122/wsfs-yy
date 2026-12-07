@@ -1,4 +1,9 @@
-import { apiRequest } from './client'
+import { apiRequest, uploadFile } from './client'
+
+export interface PlanningImportResult { addedRows: number; emptyRows: number; readRows: number }
+export function uploadPlanningFile(file: File, onProgress: (percent: number) => void, signal: AbortSignal) {
+  return uploadFile<PlanningImportResult>('enterprise-planning/import', file, onProgress, signal)
+}
 
 export interface PlanInput {
   warmupOverride: string | null

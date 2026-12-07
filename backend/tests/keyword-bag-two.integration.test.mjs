@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,7 @@ import { createPool } from 'mysql2/promise'
 import { config } from '../dist/config.js'
 import { database } from '../dist/db.js'
 import { importOperations, operationsColumns } from '../dist/operations-import.js'
-import { importProductImages } from '../dist/product-image-import.js'
+import { importDiagnosisTestInformation as importProductImages } from './summary-diagnosis-helpers.mjs'
 import { importPromotion, promotionColumns } from '../dist/promotion-import.js'
 import { runPendingDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { migrateSummaryDiagnosis, currentDiagnosis, diagnosisJobs } from './summary-diagnosis-helpers.mjs'
@@ -32,12 +33,12 @@ test('keyword bag2 waits for its exact plan data and accumulates only matching s
     for (const file of ['013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql',
       '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql',
       '021_promotion_upload_id.sql', '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql',
       '045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool); database.execute = pool.execute.bind(pool); database.getConnection = pool.getConnection.bind(pool)
@@ -89,7 +90,7 @@ test('keyword bag2 waits for its exact plan data and accumulates only matching s
         assert.equal(late.decision.message, '关键词推广总花费500元，成交阶段直接ROI为7.8，建议❤️下调预算')
         assert.equal(late.decision.targetBag, 4)
         assert.equal((await latest('missing')).decision.status, 'missing-data', 'partially missing expense must not be silently treated as zero')
-        const [saved] = await pool.query('SELECT *,CAST(`关键词入袋日期` AS CHAR) entered,CAST(`关键词下次诊断日期` AS CHAR) due FROM `运营汇总表` WHERE `商品ID`=\'late\'')
+        const [saved] = await pool.query('SELECT *,CAST(`关键词入袋日期` AS CHAR) entered,CAST(`关键词下次诊断日期` AS CHAR) due FROM `诊断数据` WHERE `商品ID`=\'late\'')
         assert.equal(saved[0]['关键词调整'], '❤️下调预算')
         assert.equal(saved[0]['关键词钱袋调整'], '钱袋4:常规动销')
         assert.equal(saved[0]['关键词钱袋'], '2：新品放量')

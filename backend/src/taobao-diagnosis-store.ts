@@ -1,16 +1,26 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
+import { isDeepStrictEqual } from 'node:util'
 import { onOperationsImported, notifyTaobaoSourceChanged } from './taobao-source-events.js'
+import { shouldDeferOperationsDiagnosis } from './operations-import-workload.js'
 import { database } from './db.js'
-import { buildTaobaoProducts, loadTaobaoRows, numberValue, shiftDate, divide } from './taobao-data.js'
+import { loadTaobaoDiagnosisRows } from './taobao-diagnosis-data.js'
+import { buildTaobaoProducts, numberValue, shiftDate, divide } from './taobao-data.js'
+import { readOperationsSettings } from './operations-rule-store.js'
 import { bagOf, crowdBagLabel, crowdBagOneDates, crowdDirectCartCost, rankPreheatProducts, diagnoseOnImport, groupAction, diagnosisActions, type DiagnosisChannel, type DiagnosisInput, type DiagnosisState } from './taobao-diagnosis-rules.js'
 import { buildPlanConsumptions, planConsumptionKey } from './taobao-plan-consumption.js'
+import { withPromotionRules, ruleValue } from './promotion-rule-config.js'
+import { readPromotionSettings } from './promotion-rule-store.js'
+import { prepareDiagnosisReplay } from './taobao-diagnosis-replay.js'
+import { setDiagnosisReplayPending } from './diagnosis-workload.js'
 import { acquireDiagnosisLock, releaseDiagnosisLock, appendDiagnosisJob, readDiagnosisJobs,
-  updateDiagnosisJob, readHistoricalDiagnosisStates, type DiagnosisJob } from './taobao-diagnosis-journal.js'
+  updateDiagnosisJob, type DiagnosisJob } from './taobao-diagnosis-journal.js'
 
 interface Plan extends RowDataPacket { id: string, scene: string, plan: string, spend: unknown, spend_missing?: number, direct_revenue_missing?: number,
   cart_cost?: unknown,
   cost_spend?: unknown, cost_direct_carts?: unknown, direct_revenue: unknown, direct_carts: unknown, carts: unknown, active: number }
 type Product = ReturnType<typeof buildTaobaoProducts>[number]
+const arrivalMetadataSql = "JSON_TABLE(?, '$[*]' COLUMNS (`商品ID` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci PATH '$.id', `上新日期` DATE PATH '$.date')) m"
+const inputArrivalMetadata = (items: Array<[string, DiagnosisInput]>) => JSON.stringify(items.map(([key, input]) => ({ id: (JSON.parse(key) as [string, DiagnosisChannel])[0], date: input.arrivalDate })))
 const channels: DiagnosisChannel[] = ['crowd', 'keyword']
 const keyOf = (id: string, channel: DiagnosisChannel) => JSON.stringify([id, channel])
 const asState = (value: DiagnosisState | string): DiagnosisState => typeof value === 'string' ? JSON.parse(value) as DiagnosisState : value
@@ -26,26 +36,17 @@ const sum = (values: Array<number | null>) => {
   return present.length ? present.reduce((total, value) => total + value, 0) : null
 }
 
-export async function enqueueOperationsDiagnosis(connection: PoolConnection, uploadId?: string) {
-  await appendDiagnosisJob(connection, uploadId)
-}
-
-export async function invalidateUploadDiagnoses(connection: PoolConnection, uploadId: string) {
-  const jobs = await readDiagnosisJobs(connection)
-  const first = jobs.find(job => job.upload_id === uploadId)
-  if (!first) return
-  // Later snapshots inherit earlier state. They must not retain conclusions from reverted data.
-  for (const job of jobs) if (BigInt(job.sequence_number) >= BigInt(first.sequence_number) && job.status !== 'invalidated') {
-    await updateDiagnosisJob(connection, job.id, { status: 'invalidated' })
+export async function enqueueOperationsDiagnosis(connection: PoolConnection, uploadId?: string, dates?: string[]) {
+  for (const date of dates?.length ? [...new Set(dates)].sort() : [undefined]) {
+    await appendDiagnosisJob(connection, uploadId, 'import', undefined, date)
   }
-  await writeSummaryResults(connection, await readHistoricalDiagnosisStates(connection))
 }
 
 export async function readDiagnosisStates(connection: PoolConnection) {
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT \`商品ID\` AS id, \`人群诊断状态\` AS crowd, \`关键词诊断状态\` AS keyword,
     CAST(\`人群入袋日期\` AS CHAR) AS crowd_entered, CAST(\`关键词入袋日期\` AS CHAR) AS keyword_entered,
     CAST(\`人群下次诊断日期\` AS CHAR) AS crowd_due, CAST(\`关键词下次诊断日期\` AS CHAR) AS keyword_due,
-    CAST(\`人群诊断日\` AS CHAR) AS crowd_diagnosed, CAST(\`关键词诊断日\` AS CHAR) AS keyword_diagnosed FROM \`运营汇总表\``)
+    CAST(\`人群诊断日\` AS CHAR) AS crowd_diagnosed, CAST(\`关键词诊断日\` AS CHAR) AS keyword_diagnosed FROM \`诊断数据\``)
   const states = new Map<string, DiagnosisState>()
   for (const row of rows) for (const channel of channels) {
     if (!row[channel]) continue
@@ -62,7 +63,7 @@ export async function attachDiagnosisResults(connection: PoolConnection, product
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT ${['商品ID', '合作等级', ...summaryFields.slice(0, 10)].map(quote).join(', ')},
     CAST(\`关键词诊断日\` AS CHAR) AS keyword_date, CAST(\`人群诊断日\` AS CHAR) AS crowd_date,
     CAST(\`人群入袋日期\` AS CHAR) AS crowd_entered, CAST(\`关键词入袋日期\` AS CHAR) AS keyword_entered,
-    CAST(\`人群下次诊断日期\` AS CHAR) AS crowd_due, CAST(\`关键词下次诊断日期\` AS CHAR) AS keyword_due FROM \`运营汇总表\``)
+    CAST(\`人群下次诊断日期\` AS CHAR) AS crowd_due, CAST(\`关键词下次诊断日期\` AS CHAR) AS keyword_due FROM \`诊断数据\``)
   const byId = new Map(rows.map((row) => [String(row['商品ID']), row]))
   for (const product of products) {
     const crowd = states.get(keyOf(product.id, 'crowd')), keyword = states.get(keyOf(product.id, 'keyword'))
@@ -86,14 +87,21 @@ export async function attachDiagnosisResults(connection: PoolConnection, product
   }
 }
 
-async function writeSummaryResults(connection: PoolConnection, states: Map<string, DiagnosisState>) {
+async function writeSummaryResults(connection: PoolConnection, states: Map<string, DiagnosisState>, previous?: Map<string, DiagnosisState>, reset = false, updateObservations = true) {
   const byId = new Map<string, Partial<Record<DiagnosisChannel, DiagnosisState>>>()
   for (const [key, state] of states) {
     const [id, channel] = JSON.parse(key) as [string, DiagnosisChannel]
     const product = byId.get(id) ?? {}
     product[channel] = state; byId.set(id, product)
   }
-  const values = [...byId].map(([id, { crowd, keyword }]) => {
+  const comparable = (state?: DiagnosisState) => {
+    if (!state) return null
+    const { observedOn: _observed, ...meaningful } = state
+    return meaningful
+  }
+  const values = [...byId].filter(([id, { crowd, keyword }]) => reset || !previous
+    || !isDeepStrictEqual(comparable(crowd), comparable(previous.get(keyOf(id, 'crowd'))))
+    || !isDeepStrictEqual(comparable(keyword), comparable(previous.get(keyOf(id, 'keyword'))))).map(([id, { crowd, keyword }]) => {
     const message = (state?: DiagnosisState) => state?.decision.status === 'completed' ? state.decision.message : null
     return [id, planList(keyword?.plans ?? []), planList(crowd?.plans ?? []),
       bagLabel(keyword?.actualBag ?? null), crowdBagLabel(crowd?.actualBag ?? null),
@@ -106,14 +114,36 @@ async function writeSummaryResults(connection: PoolConnection, states: Map<strin
   })
   // Plans and actual crowd bags persist; only a real plan change may reclassify a bag.
   const clearedFields = summaryFields.filter(field => field !== '人群计划' && field !== '人群钱袋')
-  await connection.query(`UPDATE \`运营汇总表\` SET ${clearedFields.map((field) => `${quote(field)} = NULL`).join(', ')}, \`诊断更新时间\` = CURRENT_TIMESTAMP(3)`)
+  if (reset || !previous) await connection.query(`UPDATE \`诊断数据\` SET ${clearedFields.map((field) => `${quote(field)} = NULL`).join(', ')}, \`诊断更新时间\` = CURRENT_TIMESTAMP(3)`)
+  else {
+    const removed = [...new Set([...previous.keys()].map(key => (JSON.parse(key) as [string, DiagnosisChannel])[0]))].filter(id => !byId.has(id))
+    if (removed.length) await connection.query(`UPDATE \`诊断数据\` SET ${clearedFields.map(field => `${quote(field)} = NULL`).join(', ')}, \`诊断更新时间\` = CURRENT_TIMESTAMP(3) WHERE \`商品ID\` IN (?)`, [removed])
+  }
   const columns = ['商品ID', ...summaryFields]
   for (let offset = 0; offset < values.length; offset += 200) {
     const batch = values.slice(offset, offset + 200)
     const select = columns.map((column) => `? AS ${quote(column)}`).join(', ')
-    await connection.query(`UPDATE \`运营汇总表\` s JOIN (${batch.map(() => 'SELECT ' + select).join(' UNION ALL ')}) v
+    await connection.query(`UPDATE \`诊断数据\` s JOIN (${batch.map(() => 'SELECT ' + select).join(' UNION ALL ')}) v
       ON v.\`商品ID\` = s.\`商品ID\` SET ${summaryFields.filter(field => field !== '人群钱袋').map((field) =>
-        `s.${quote(field)} = ${field === '人群计划' ? `COALESCE(v.${quote(field)}, s.${quote(field)})` : `v.${quote(field)}`}`).join(', ')}`, batch.flat())
+        `s.${quote(field)} = ${field === '人群计划' ? `COALESCE(v.${quote(field)}, s.${quote(field)})` : `v.${quote(field)}`}`).join(', ')},
+      s.\`诊断更新时间\` = CURRENT_TIMESTAMP(3)`, batch.flat())
+  }
+  // An interval carry-forward changes only the observation day. Patch the small JSON paths
+  // in place instead of rewriting both full states and every summary field.
+  if (previous && !reset && updateObservations) {
+    const written = new Set(values.map(row => String(row[0])))
+    const observed = new Map<string, string[]>()
+    for (const [id, state] of byId) {
+      if (written.has(id)) continue
+      const date = state.crowd?.observedOn ?? state.keyword?.observedOn
+      if (!date || state.crowd?.observedOn === previous.get(keyOf(id, 'crowd'))?.observedOn
+        && state.keyword?.observedOn === previous.get(keyOf(id, 'keyword'))?.observedOn) continue
+      const ids = observed.get(date) ?? []; ids.push(id); observed.set(date, ids)
+    }
+    for (const [date, ids] of observed) await connection.query(`UPDATE \`诊断数据\` SET
+      \`人群诊断状态\` = JSON_SET(\`人群诊断状态\`, '$.observedOn', ?),
+      \`关键词诊断状态\` = JSON_SET(\`关键词诊断状态\`, '$.observedOn', ?),
+      \`诊断更新时间\` = CURRENT_TIMESTAMP(3) WHERE \`商品ID\` IN (?)`, [date, date, ids])
   }
 }
 
@@ -182,14 +212,14 @@ async function attachCrowdEarlySalesMetrics(connection: PoolConnection, inputs: 
   const ids = selling.map(([key]) => (JSON.parse(key) as [string, DiagnosisChannel])[0])
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT p.\`商品ID\` AS id, p.\`计划名字\` AS plan,
     SUM(p.\`花费\`) AS spend, SUM(p.\`直接成交金额\`) AS direct_revenue
-    FROM \`商品主图表\` m JOIN \`推广表\` p ON p.\`商品ID\` = m.\`商品ID\`
+    FROM ${arrivalMetadataSql} JOIN \`推广数据\` p ON p.\`商品ID\` = m.\`商品ID\`
     WHERE p.\`商品ID\` IN (?) AND p.\`场景名字\` = '人群推广'
       AND p.\`日期\` BETWEEN DATE_ADD(m.\`上新日期\`, INTERVAL 1 DAY) AND ?
-    GROUP BY p.\`商品ID\`, p.\`计划名字\`, CAST(p.\`计划名字\` AS BINARY)`, [ids, asOf])
+    GROUP BY p.\`商品ID\`, p.\`计划名字\`, CAST(p.\`计划名字\` AS BINARY)`, [inputArrivalMetadata(selling), ids, asOf])
   const [sales] = await connection.query<RowDataPacket[]>(`SELECT o.\`商品ID\` AS id, SUM(o.\`支付金额\`) AS revenue
-    FROM \`商品主图表\` m JOIN \`运营主表\` o ON o.\`商品ID\` = m.\`商品ID\`
+    FROM ${arrivalMetadataSql} JOIN \`参谋数据\` o ON o.\`商品ID\` = m.\`商品ID\`
     WHERE o.\`商品ID\` IN (?) AND o.\`统计日期\` BETWEEN DATE_ADD(m.\`上新日期\`, INTERVAL 1 DAY) AND ?
-    GROUP BY o.\`商品ID\``, [ids, asOf])
+    GROUP BY o.\`商品ID\``, [inputArrivalMetadata(selling), ids, asOf])
   const salesById = new Map(sales.map(row => [String(row.id), numberValue(row.revenue)]))
   const byId = new Map<string, RowDataPacket[]>()
   for (const row of rows) {
@@ -210,7 +240,7 @@ async function attachKeywordBagTwoMetrics(connection: PoolConnection, inputs: Ma
   const selling = [...inputs].filter(([, input]) => {
     if (input.channel !== 'keyword' || bagOf(input.plans) !== 2) return false
     const dates = crowdBagOneDates(input.arrivalDate)
-    return dates !== null && asOf >= dates.launchDate && asOf <= shiftDate(dates.launchDate, 6)
+    return dates !== null && asOf >= dates.launchDate && asOf <= shiftDate(dates.launchDate, ruleValue('keywordSaleDays') - 1)
   })
   if (!selling.length) return
   const ids = selling.map(([key]) => (JSON.parse(key) as [string, DiagnosisChannel])[0])
@@ -220,9 +250,9 @@ async function attachKeywordBagTwoMetrics(connection: PoolConnection, inputs: Ma
     SUM(CASE WHEN p.\`日期\` >= DATE_ADD(m.\`上新日期\`, INTERVAL 1 DAY) THEN p.\`直接成交金额\` END) AS direct_revenue,
     SUM(CASE WHEN p.\`日期\` >= DATE_ADD(m.\`上新日期\`, INTERVAL 1 DAY) AND p.\`花费\` IS NULL THEN 1 ELSE 0 END) AS spend_missing,
     SUM(CASE WHEN p.\`日期\` >= DATE_ADD(m.\`上新日期\`, INTERVAL 1 DAY) AND p.\`直接成交金额\` IS NULL THEN 1 ELSE 0 END) AS revenue_missing
-    FROM \`商品主图表\` m JOIN \`推广表\` p ON p.\`商品ID\` = m.\`商品ID\`
+    FROM ${arrivalMetadataSql} JOIN \`推广数据\` p ON p.\`商品ID\` = m.\`商品ID\`
     WHERE p.\`商品ID\` IN (?) AND p.\`场景名字\` = '关键词推广' AND p.\`日期\` <= ?
-    GROUP BY p.\`商品ID\`, p.\`计划名字\`, CAST(p.\`计划名字\` AS BINARY)`, [ids, asOf])
+    GROUP BY p.\`商品ID\`, p.\`计划名字\`, CAST(p.\`计划名字\` AS BINARY)`, [inputArrivalMetadata(selling), ids, asOf])
   const byId = new Map<string, RowDataPacket[]>()
   for (const row of rows) {
     const group = byId.get(String(row.id)) ?? []
@@ -239,11 +269,11 @@ async function attachKeywordBagTwoMetrics(connection: PoolConnection, inputs: Ma
 }
 
 async function attachTimedPlanMetrics(connection: PoolConnection, inputs: Map<string, DiagnosisInput>, previousSales: Map<string, number | null>, asOf: string) {
-  const main = [...inputs].filter(([, input]) => [3, 4, 5].includes(bagOf(input.plans) ?? 0))
+  const main = [...inputs].filter(([, input]) => [2, 3, 4, 5].includes(bagOf(input.plans) ?? 0))
   if (!main.length) return
   const ids = [...new Set(main.map(([key]) => (JSON.parse(key) as [string, DiagnosisChannel])[0]))]
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT \`商品ID\` AS id, \`场景名字\` AS scene, \`计划名字\` AS plan,
-    CAST(MIN(\`日期\`) AS CHAR) AS first_date FROM \`推广表\`
+    CAST(MIN(\`日期\`) AS CHAR) AS first_date FROM \`推广数据\`
     WHERE \`商品ID\` IN (?) AND \`场景名字\` IN ('人群推广', '关键词推广') AND \`日期\` <= ?
     GROUP BY \`商品ID\`, \`场景名字\`, CAST(\`场景名字\` AS BINARY), \`计划名字\`, CAST(\`计划名字\` AS BINARY)`, [ids, asOf])
   const firstDates = new Map(rows.map(row => [JSON.stringify([String(row.id), row.scene, row.plan]), String(row.first_date)]))
@@ -270,9 +300,9 @@ async function loadPreheatRankings(connection: PoolConnection, products: Product
   }).map(input => input.arrivalDate!))]
   if (!dates.length) return new Map<string, { rank: number | null, ratio: number | null, carts: number | null }>()
   const [rows] = await connection.query<RowDataPacket[]>(`SELECT m.\`商品ID\` AS id, SUM(o.\`商品加购件数\`) AS carts
-    FROM \`商品主图表\` m LEFT JOIN \`运营主表\` o ON o.\`商品ID\` = m.\`商品ID\`
-      AND o.\`统计日期\` BETWEEN DATE_SUB(m.\`上新日期\`, INTERVAL 7 DAY) AND LEAST(m.\`上新日期\`, ?)
-    WHERE m.\`上新日期\` IN (?) GROUP BY m.\`商品ID\``, [asOf, dates])
+    FROM ${arrivalMetadataSql} LEFT JOIN \`参谋数据\` o ON o.\`商品ID\` = m.\`商品ID\`
+      AND o.\`统计日期\` BETWEEN DATE_SUB(m.\`上新日期\`, INTERVAL ${ruleValue('preheatDays')} DAY) AND LEAST(m.\`上新日期\`, ?)
+    WHERE m.\`上新日期\` IN (?) GROUP BY m.\`商品ID\``, [JSON.stringify(products.filter(product => product.arrivalDate && dates.includes(product.arrivalDate)).map(product => ({ id: product.id, date: product.arrivalDate }))), asOf, dates])
   const byId = new Map(rows.map(row => [String(row.id), numberValue(row.carts)]))
   const rankings = rankPreheatProducts(products.filter(product => product.arrivalDate !== null && dates.includes(product.arrivalDate))
     .map(product => ({ id: product.id, arrivalDate: product.arrivalDate, carts: byId.get(product.id) ?? null })))
@@ -324,16 +354,23 @@ export function addGroupDiagnoses(states: Map<string, DiagnosisState>, rows: Pla
 }
 
 async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
+  const settings = await readPromotionSettings(connection, job.rule_version ?? undefined)
+  return withPromotionRules(settings.rules, () => calculateConfiguredJob(connection, job))
+}
+
+async function calculateConfiguredJob(connection: PoolConnection, job: DiagnosisJob) {
   await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
   await connection.beginTransaction()
   try {
-    const current = (await readDiagnosisJobs(connection)).find(item => item.id === job.id)
+    const currentJobs = await readDiagnosisJobs(connection)
+    const current = currentJobs.find(item => item.id === job.id)
     if (!current || current.status === 'invalidated') { await connection.rollback(); return false }
     const asOf = job.statistics_date
-    const { rows, promotions } = await loadTaobaoRows(connection, asOf)
-    const products = buildTaobaoProducts(rows, promotions, asOf)
-    const previous = await readDiagnosisStates(connection)
-    const [summaryPlans] = await connection.query<RowDataPacket[]>('SELECT `商品ID`, `人群计划` FROM `运营汇总表`')
+    const { rows, promotions } = await loadTaobaoDiagnosisRows(connection, asOf)
+    const operations = await readOperationsSettings(connection)
+    const products = buildTaobaoProducts(rows, promotions, asOf, operations.rules)
+    const previous = job.reset_previous ? new Map<string, DiagnosisState>() : await readDiagnosisStates(connection)
+    const [summaryPlans] = await connection.query<RowDataPacket[]>('SELECT `商品ID`, `人群计划` FROM `诊断数据`')
     const savedCrowdPlans = new Map(summaryPlans.map(row => [String(row['商品ID']), row['人群计划'] as string | null]))
     const [plans] = await connection.query<Plan[]>(`SELECT p.\`商品ID\` AS id, p.\`场景名字\` AS scene, p.\`计划名字\` AS plan,
       SUM(p.\`花费\`) AS spend, SUM(p.\`直接成交金额\`) AS direct_revenue,
@@ -341,10 +378,10 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
       COUNT(*) - COUNT(p.\`直接成交金额\`) AS direct_revenue_missing,
       SUM(p.\`加购成本\`) AS cart_cost,
       SUM(p.\`直接购物车数\`) AS direct_carts, SUM(p.\`总购物车数\`) AS carts,
-      SUM(CASE WHEN p.\`日期\` >= DATE_SUB(m.\`上新日期\`, INTERVAL 7 DAY) THEN p.\`花费\` END) AS cost_spend,
-      SUM(CASE WHEN p.\`日期\` >= DATE_SUB(m.\`上新日期\`, INTERVAL 7 DAY) THEN p.\`直接购物车数\` END) AS cost_direct_carts,
+      SUM(CASE WHEN p.\`日期\` >= DATE_SUB(i.\`上新日期\`, INTERVAL ${ruleValue('preheatDays')} DAY) THEN p.\`花费\` END) AS cost_spend,
+      SUM(CASE WHEN p.\`日期\` >= DATE_SUB(i.\`上新日期\`, INTERVAL ${ruleValue('preheatDays')} DAY) THEN p.\`直接购物车数\` END) AS cost_direct_carts,
       MAX(p.\`日期\` = ?) AS active
-      FROM \`推广表\` p LEFT JOIN \`商品主图表\` m ON m.\`商品ID\` = p.\`商品ID\`
+      FROM \`推广数据\` p LEFT JOIN \`运营商品信息\` i ON p.\`商品ID\` = i.\`商品ID\`
       WHERE p.\`日期\` BETWEEN ? AND ? AND p.\`场景名字\` IN ('人群推广', '关键词推广')
       GROUP BY p.\`商品ID\`, p.\`场景名字\`, CAST(p.\`场景名字\` AS BINARY),
         p.\`计划名字\`, CAST(p.\`计划名字\` AS BINARY)`, [asOf, shiftDate(asOf, -6), asOf])
@@ -353,7 +390,8 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
     const inputs = new Map<string, DiagnosisInput>()
     for (const product of products) {
       for (const channel of channels) {
-        inputs.set(keyOf(product.id, channel), makeInput(product, channel, asOf, byId.get(product.id) ?? [], savedCrowdPlans.get(product.id)))
+        const savedPlan = job.mode === 'replay' ? previous.get(keyOf(product.id, 'crowd'))?.plans.join('\n') : savedCrowdPlans.get(product.id)
+        inputs.set(keyOf(product.id, channel), makeInput(product, channel, asOf, byId.get(product.id) ?? [], savedPlan))
       }
       const crowd = inputs.get(keyOf(product.id, 'crowd'))!, keyword = inputs.get(keyOf(product.id, 'keyword'))!
       crowd.otherActualBag = bagOf(keyword.plans)
@@ -377,16 +415,23 @@ async function calculateJob(connection: PoolConnection, job: DiagnosisJob) {
           input.preheatRankRatio = ranking?.ratio ?? null
         }
         const old = previous.get(key)
-        if (job.mode === 'regenerate' || !(old && old.actualBag === bagOf(input.plans) && old.nextDueOn && asOf < old.nextDueOn)) fresh.add(key)
         const state = diagnoseOnImport(input, old, job.mode === 'regenerate')
+        if (state.diagnosedOn === asOf && (job.mode === 'regenerate' || !old || old.diagnosedOn !== asOf || old.nextDueOn !== state.nextDueOn)) fresh.add(key)
         states.set(key, state)
       }
     }
     addGroupDiagnoses(states, plans, asOf, fresh)
-    await writeSummaryResults(connection, states)
+    // The daily job records every checked date. During a replay, defer unchanged observation-only
+    // writes until its last date so thousands of large historical rows are not touched every day.
+    const updateObservations = job.mode !== 'replay' || !currentJobs.some(item => item.mode === 'replay'
+      && item.replay_id === job.replay_id && item.statistics_date > asOf)
+    await writeSummaryResults(connection, states, previous, Boolean(job.reset_previous), updateObservations)
     const summary: Record<string, number> = {}
     for (const state of states.values()) summary[state.decision.status] = (summary[state.decision.status] ?? 0) + 1
-    await updateDiagnosisJob(connection, job.id, { status: 'completed', summary, error_message: null }, true)
+    const diagnosedProducts = [...new Set([...states].filter(([key, state]) => fresh.has(key)
+      && state.decision.status === 'completed' && state.diagnosedOn === asOf).map(([key]) => (JSON.parse(key) as [string, DiagnosisChannel])[0]))]
+    await updateDiagnosisJob(connection, job.id, { status: 'completed', summary, error_message: null }, true,
+      job.mode === 'replay' ? diagnosedProducts : undefined)
     await connection.commit()
     return true
   } catch (error) { await connection.rollback(); throw error }
@@ -422,32 +467,58 @@ export async function regenerateDiagnoses(beforeRun: (connection: PoolConnection
   }
 }
 
-export async function runPendingDiagnoses() {
+export async function runPendingDiagnoses(options: { yieldToUploads?: boolean, shouldStop?: () => boolean, maxJobs?: number } = {}) {
+  const shouldYield = () => options.shouldStop?.() || shouldDeferOperationsDiagnosis(options.yieldToUploads)
+  if (shouldYield()) return
   const connection = await database.getConnection()
-  let locked = false
+  let changed = false
+  let completed = 0
   try {
-    locked = await acquireDiagnosisLock(connection, 0)
-    if (!locked) return
     for (;;) {
-      const jobs = await readDiagnosisJobs(connection)
-      const job = jobs.find(item => ['pending', 'running', 'failed'].includes(item.status) && item.attempts < 3)
-      if (!job) break
-      await updateDiagnosisJob(connection, job.id, { status: 'running', attempts: job.attempts + 1 })
+      if (shouldYield()) return
+      const locked = await acquireDiagnosisLock(connection, 0)
+      if (!locked) return
       try {
-        if (await calculateJob(connection, job)) notifyTaobaoSourceChanged()
-      } catch (error) {
-        await updateDiagnosisJob(connection, job.id, { status: 'failed', error_message: (error instanceof Error ? error.message : 'Unknown diagnosis error').slice(0, 1000) })
-        throw error
-      }
+        if (shouldYield()) return
+        const jobs = await readDiagnosisJobs(connection)
+        setDiagnosisReplayPending(jobs.some(item => item.mode === 'replay' && ['pending', 'running', 'failed'].includes(item.status)))
+        const first = jobs.find(item => ['pending', 'running', 'failed'].includes(item.status))
+        const job = first?.mode === 'replay' ? jobs.find(item => item.mode === 'import'
+          && item.statistics_date === first.statistics_date && ['pending', 'running', 'failed'].includes(item.status)) ?? first : first
+        if (!job || job.attempts >= 3) return
+        const coveringReplay = job.mode === 'import' ? jobs.find(item => item.mode === 'replay'
+          && ['pending', 'running', 'failed'].includes(item.status) && item.statistics_date === job.statistics_date) : undefined
+        if (coveringReplay) {
+          await updateDiagnosisJob(connection, job.id, { status: 'superseded', superseded_by: coveringReplay.replay_id,
+            error_message: '该日期将由进行中的历史补诊断读取最新数据' })
+          continue
+        }
+        // A backdated or corrected import invalidates the future state used by interval checks.
+        // Replay the full timeline once, coalescing all pending imports into the same run.
+        if (job.mode === 'import' && jobs.some(item => item.status === 'completed' && item.statistics_date >= job.statistics_date)) {
+          await connection.beginTransaction()
+          try { await prepareDiagnosisReplay(connection, true); await connection.commit() }
+          catch (error) { await connection.rollback(); throw error }
+          continue
+        }
+        await updateDiagnosisJob(connection, job.id, { status: 'running', attempts: job.attempts + 1 })
+        try {
+          if (await calculateJob(connection, job)) { changed = true; completed++ }
+        } catch (error) {
+          await updateDiagnosisJob(connection, job.id, { status: 'failed', error_message: (error instanceof Error ? error.message : 'Unknown diagnosis error').slice(0, 1000) })
+          throw error
+        }
+      } finally { await releaseDiagnosisLock(connection).catch(() => {}) }
+      // Let uploads already waiting for the lock proceed before another job starts.
+      await new Promise<void>(resolve => setImmediate(resolve))
+      if (options.maxJobs !== undefined && completed >= options.maxJobs) return
     }
-  } finally {
-    if (locked) await releaseDiagnosisLock(connection).catch(() => {})
-    connection.release()
-  }
+  } finally { connection.release(); if (changed) notifyTaobaoSourceChanged() }
 }
 
 export function startTaobaoDiagnoses() {
   let pending: Promise<void> | undefined
+  let uploadTimer: ReturnType<typeof setTimeout> | undefined
   let dirty = false, stopped = false
   function kick() {
     if (stopped) return
@@ -455,14 +526,18 @@ export function startTaobaoDiagnoses() {
     pending ??= Promise.resolve().then(async () => {
       while (dirty && !stopped) {
         dirty = false
-        await runPendingDiagnoses().catch((error: unknown) => console.error('Taobao diagnosis:', error instanceof Error ? error.message : 'Unknown error'))
+        await runPendingDiagnoses({ yieldToUploads: true, shouldStop: () => stopped }).catch((error: unknown) => console.error('Taobao diagnosis:', error instanceof Error ? error.message : 'Unknown error'))
       }
     }).finally(() => { pending = undefined; if (dirty && !stopped) kick() })
   }
-  const unsubscribe = onOperationsImported(kick)
+  const unsubscribe = onOperationsImported(() => {
+    clearTimeout(uploadTimer)
+    uploadTimer = setTimeout(kick, 1000)
+    uploadTimer.unref()
+  })
   // Only durable jobs created by successful imports are resumed. Startup itself creates no diagnosis.
   const timer = setInterval(kick, 10_000)
   timer.unref()
   kick()
-  return async () => { stopped = true; unsubscribe(); clearInterval(timer); await pending }
+  return async () => { stopped = true; unsubscribe(); clearTimeout(uploadTimer); clearInterval(timer); await pending }
 }

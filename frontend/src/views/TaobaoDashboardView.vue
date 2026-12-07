@@ -1,22 +1,27 @@
 <script setup lang='ts'>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue'
 import type { CSSProperties } from 'vue'
-import { RefreshCw } from '@lucide/vue'
+import { CalendarClock, RefreshCw } from '@lucide/vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
+import TaobaoFilterTemplates from '../components/TaobaoFilterTemplates.vue'
 import AppDateRange from '../components/AppDateRange.vue'
 import AppMultiSelect from '../components/AppMultiSelect.vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoProductCard from '../components/TaobaoProductCard.vue'
+import TaobaoRulesDialog from '../components/TaobaoRulesDialog.vue'
 import TaobaoTrendChart, { type TaobaoTrendPoint } from '../components/TaobaoTrendChart.vue'
-import { getTaobaoDashboard, refreshTaobaoDashboard, type TaobaoDashboardResponse, type PromotionRange, type SalesPeriod, type TaobaoGalleryProduct } from '../api/taobao'
+import { getTaobaoDashboard, refreshTaobaoDashboard, subscribeTaobaoDashboard, type TaobaoDashboardResponse, type PromotionRange, type SalesPeriod, type TaobaoGalleryProduct } from '../api/taobao'
+import { createRevisionUpdater } from '../utils/live-cache'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
-import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
+import { taobaoLaunchDateRequired, taobaoPromotionMetrics, taobaoSalesMetrics } from '../utils/taobao-metrics'
+import { matchesTaobaoPromotionPlan, taobaoPromotionPlanPoints, taobaoPromotionWindow } from '../utils/taobao-promotion-plans'
 import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
 import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
-import { taobaoPlanFilterOptions as adPlanFilterOptions, matchesTaobaoPlan as matchesPlan } from '../utils/taobao-plans'
+import { taobaoPlanFilterOptions as adPlanFilterOptions } from '../utils/taobao-plans'
 import {
-  useTaobaoGalleryState, filterTaobaoGalleryProducts, taobaoDimensionScope,
+  useTaobaoGalleryState, filterTaobaoGalleryProducts, taobaoDimensionScope, reconcileTaobaoGalleryCategories,
+  matchesTaobaoOverview, setTaobaoDashboardView, setTaobaoGalleryMetricTab,
   hiddenTaobaoCategories as hiddenDisplayCategories,
 } from '../utils/taobao-gallery'
 
@@ -36,6 +41,9 @@ const dimensionError = ref('')
 const chartPage = ref(0)
 const pageSize = ref(12)
 const products = shallowRef<TaobaoGalleryProduct[]>([])
+watch([products, selectedCategories], () => {
+  reconcileTaobaoGalleryCategories(galleryState, products.value)
+}, { immediate: true, flush: 'sync' })
 const totalCount = ref(0)
 const linkedCount = ref(0)
 const truncated = ref(false)
@@ -44,6 +52,7 @@ const loading = ref(true)
 const errorMessage = ref('')
 const refreshing = ref(false)
 const refreshError = ref('')
+const rulesOpen = ref(false)
 const gallerySentinel = ref<HTMLElement | null>(null)
 const quickFiltersRef = ref<HTMLElement | null>(null)
 const quickFiltersPinnedRef = ref<HTMLElement | null>(null)
@@ -68,6 +77,7 @@ const periodOptions: { value: SalesPeriod; label: string }[] = [
 const promotionOptions: { value: PromotionRange; label: string }[] = [
   { value: 'yesterday', label: '昨日' }, { value: 'd7', label: '近 7 天' }, { value: 'd15', label: '近 15 天' },
 ]
+const salesPeriodsActive = computed(() => view.value === 'sales')
 const sortOptions = computed(() => taobaoSortOptions(galleryMetricTab.value))
 
 const displayableCategoryProducts = computed(() => products.value.filter((product) => !hiddenDisplayCategories.has(product.category ?? '')))
@@ -103,18 +113,9 @@ const categoryFilterLabel = computed(() => {
 })
 const periodLabel = computed(() => periodOptions.find((option) => option.value === period.value)?.label ?? '')
 const promotionRangeLabel = computed(() => promotionOptions.find((option) => option.value === promotionRange.value)?.label ?? '')
-const overviewFilterProducts = computed(() => products.value.filter((product) => {
-  if (selectedCategories.value.length && !selectedCategories.value.includes(product.category || '未分类')) return false
-  if (season.value && seasonName(product.season) !== season.value) return false
-  if (seasonYear.value && yearOf(product.arrivalDate) !== seasonYear.value) return false
-  if (level.value && product.level !== level.value) return false
-  if (arrivalFrom.value && dateValue(product.arrivalDate) < arrivalFrom.value) return false
-  if (arrivalTo.value && dateValue(product.arrivalDate) > arrivalTo.value) return false
-  if (arrivalDate.value && dateValue(product.arrivalDate) !== arrivalDate.value) return false
-  if (planFilter.value && !matchesPlan(product, planFilter.value)) return false
-  return true
-}))
-const overviewProducts = computed(() => overviewFilterProducts.value.filter((product) => {
+const awaitingLaunchDate = computed(() => taobaoLaunchDateRequired(galleryState))
+const overviewFilterProducts = computed(() => products.value.filter(product => matchesTaobaoOverview(product, galleryState, false)))
+const overviewDimensionProducts = computed(() => overviewFilterProducts.value.filter((product) => {
   if (cooperations.value.length && !cooperations.value.includes(product.cooperationLevel?.trim() || '__none__')) return false
   if (spuStatuses.value.length && !spuStatuses.value.includes(spuStatusValue(product.spuOperationStatus))) return false
   if (diagnosisStatuses.value.length) {
@@ -123,6 +124,7 @@ const overviewProducts = computed(() => overviewFilterProducts.value.filter((pro
   }
   return true
 }))
+const overviewProducts = computed(() => overviewDimensionProducts.value.filter(product => matchesTaobaoPromotionPlan(product, planFilter.value, view.value === 'sales' ? period.value : promotionRange.value)))
 
 const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState, yesterdayDiagnosis.value))
 const cooperationCounts = computed(() => Object.fromEntries(cooperationOptions.map((option) => [
@@ -140,17 +142,16 @@ const dimensionPromotionLabel = computed(() => galleryMetricTab.value === 'sales
   ? '推广花费' : galleryMetricTab.value === 'crowd' ? '人群花费' : '关键词花费')
 const salesRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((product) => product.sales[period.value].revenue)))
 const promotionRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((product) => galleryMetricTab.value === 'sales'
-  ? product.sales[period.value].promotionCost : taobaoPromotionMetrics(product, galleryState)[galleryMetricTab.value].spend)))
+  ? taobaoSalesMetrics(product, galleryState).promotionCost : taobaoPromotionMetrics(product, galleryState)[galleryMetricTab.value].spend)))
 
 const galleryBaseProducts = computed(() => {
   const query = keyword.value.trim().toLocaleLowerCase()
   return overviewProducts.value.filter((product) => {
     if (hiddenDisplayCategories.has(product.category ?? '')) return false
-    if (adPlanFilter.value && !matchesPlan(product, adPlanFilter.value)) return false
     if (query && !`${product.name} ${product.productNo ?? ''} ${product.id}`.toLocaleLowerCase().includes(query)) return false
     const salesValue = product.sales[period.value].revenue
     const promotionValue = galleryMetricTab.value === 'sales'
-      ? product.sales[period.value].promotionCost
+      ? taobaoSalesMetrics(product, galleryState).promotionCost
       : taobaoPromotionMetrics(product, galleryState)[galleryMetricTab.value].spend
     if (!withinRange(salesValue, minSales.value, maxSales.value)) return false
     if (!withinRange(promotionValue, minPromotion.value, maxPromotion.value)) return false
@@ -166,9 +167,11 @@ const visibleProducts = computed(() => filteredProducts.value.slice(0, pageSize.
 const sellingCount = computed(() => uniqueProductIds(products.value.filter((product) => (product.sales.d7.revenue ?? 0) > 0)).length)
 
 const summaryMetrics = computed(() => {
+  if (awaitingLaunchDate.value) return ['销售额', '访客数', '加购数', '加购率', 'UV价值', '转化率', '客单价', '退货率']
+    .map(label => ({ label, value: '—', detail: '请选择上新时间' }))
   const rows = uniqueProductIds(overviewProducts.value)
   if (view.value === 'sales') {
-    const metrics = rows.map((product) => product.sales[period.value])
+    const metrics = rows.map((product) => taobaoSalesMetrics(product, galleryState))
     const sales = sum(metrics.map((item) => item.revenue))
     if (period.value === 'new7' || period.value === 'new30') {
       const quantity = sum(metrics.map((item) => item.quantity))
@@ -241,22 +244,7 @@ const seasonChartPoints = computed(() => {
     return finishPoint(map.get(key) ?? { key, label: key, primary: 0, secondary: 0, roi: 0 })
   })
 })
-const promotionPlanPoints = computed(() => {
-  const groups = ['crowd|主推', 'keyword|主推', 'crowd|动销', 'keyword|动销', 'crowd|测款', 'crowd|放量', 'keyword|放量']
-  return groups.map((key) => {
-    const [channel, kind] = key.split('|') as ['crowd' | 'keyword', string]
-    const rows = overviewProducts.value.filter((product) => (channel === 'crowd' ? product.crowdPlan : product.keywordPlan)?.includes(kind))
-    const totals = promotionTotals(rows, channel, promotionRange.value)
-    return {
-      key,
-      label: `${channel === 'crowd' ? '人群' : '关键词'}${kind}`,
-      primary: totals.spend ?? 0,
-      secondary: totals.totalRevenue ?? 0,
-      roi: ratioOf(totals.totalRevenue, totals.spend) ?? 0,
-      addCost: ratioOf(totals.spend, totals.carts) ?? 0,
-    }
-  }).filter((point) => point.primary > 0 || point.secondary > 0)
-})
+const promotionPlanPoints = computed(() => taobaoPromotionPlanPoints(overviewDimensionProducts.value, promotionRange.value, planFilter.value))
 const promotionSeasonPoints = computed(() => seasonChartPoints.value.map((point) => {
   const seasonPoint: TaobaoTrendPoint = { ...point, primary: 0, secondary: 0, roi: 0, addCost: 0 }
   const rows = overviewProducts.value.filter((product) => `${yearOf(product.arrivalDate)}${seasonName(product.season)}` === point.key)
@@ -318,7 +306,7 @@ function matchesPromotionAdjustment(product: TaobaoGalleryProduct, value: string
   return matchesYesterdayAdjustment(product, galleryMetricTab.value, value, yesterdayDiagnosis.value)
 }
 function promotionTotals(rows: TaobaoGalleryProduct[], channel: 'crowd' | 'keyword', range: PromotionRange) {
-  const items = uniqueProductIds(rows).map((product) => product.promotions[range][channel])
+  const items = uniqueProductIds(rows).map((product) => taobaoPromotionWindow(product, range, planFilter.value)[channel])
   return {
     spend: sum(items.map((item) => item.spend)),
     totalRevenue: sum(items.map((item) => item.totalRevenue ?? null)),
@@ -328,7 +316,7 @@ function promotionTotals(rows: TaobaoGalleryProduct[], channel: 'crowd' | 'keywo
 }
 function addSalesToPoint(point: TaobaoTrendPoint, product: TaobaoGalleryProduct) {
   point.primary += product.sales[period.value].revenue ?? 0
-  point.secondary += product.sales[period.value].promotionCost ?? 0
+  point.secondary += taobaoSalesMetrics(product, galleryState).promotionCost ?? 0
 }
 function finishPoint(point: TaobaoTrendPoint): TaobaoTrendPoint {
   return { ...point, roi: point.secondary > 0 ? point.primary / point.secondary : 0 }
@@ -359,11 +347,10 @@ function selectSeason(value: string) {
 }
 function selectArrival(value: string) { arrivalDate.value = arrivalDate.value === value ? '' : value }
 function selectPlan(value: string) { planFilter.value = planFilter.value === value ? '' : value }
-function switchView(next: DashboardView) { view.value = next; chartPage.value = 0 }
+function switchView(next: DashboardView) { setTaobaoDashboardView(galleryState, next); chartPage.value = 0; pageSize.value = 12 }
 function switchGalleryTab(next: GalleryMetricTab) {
-  galleryMetricTab.value = next
-  adAdjustments.value = []
-  sortBy.value = next === 'sales' ? 'sales' : 'spend'
+  setTaobaoGalleryMetricTab(galleryState, next)
+  chartPage.value = 0
   pageSize.value = 12
 }
 function editDimensionFilters() {
@@ -430,6 +417,12 @@ function resetFilters() {
   pageSize.value = 12
   resetDimensionDraft()
 }
+function applyFilterTemplate(state: typeof galleryState) {
+  Object.assign(galleryState, state)
+  chartPage.value = 0
+  pageSize.value = 12
+  resetDimensionDraft()
+}
 watch(arrivalDates, (dates) => {
   if (arrivalDate.value && !dates.includes(arrivalDate.value)) arrivalDate.value = ''
 })
@@ -484,7 +477,20 @@ watch(quickFiltersPinnedRef, (element, previous) => {
   }
 })
 
+let dashboardRequestId = 0, dashboardDisposed = false
+let cacheRevision = ''
+let stopDashboardEvents: (() => void) | undefined
+const liveDashboard = createRevisionUpdater({
+  current: () => cacheRevision,
+  load: async signal => {
+    const requestId = ++dashboardRequestId
+    return { ...await getTaobaoDashboard(signal), requestId }
+  },
+  apply: data => { if (!dashboardDisposed && data.requestId === dashboardRequestId) applyDashboard(data) },
+})
 function applyDashboard(data: TaobaoDashboardResponse) {
+  cacheRevision = data.cacheRevision
+  errorMessage.value = ''
   products.value = data.products
   totalCount.value = data.totalCount
   linkedCount.value = data.linkedCount
@@ -496,31 +502,37 @@ async function refreshDashboard() {
   if (loading.value || refreshing.value) return
   refreshing.value = true
   refreshError.value = ''
+  const requestId = ++dashboardRequestId
   try {
     const data = await refreshTaobaoDashboard()
+    if (dashboardDisposed || requestId !== dashboardRequestId) return
     applyDashboard(data)
     errorMessage.value = ''
   } catch (error) {
-    refreshError.value = `刷新失败，已保留当前数据。${error instanceof Error ? error.message : '请重试。'}`
+    if (!dashboardDisposed && requestId === dashboardRequestId) refreshError.value = `刷新失败，已保留当前数据。${error instanceof Error ? error.message : '请重试。'}`
   } finally {
     refreshing.value = false
   }
 }
 
 async function loadDashboard() {
+  const requestId = ++dashboardRequestId
   loading.value = true
   errorMessage.value = ''
   try {
     const data = await getTaobaoDashboard()
+    if (dashboardDisposed || requestId !== dashboardRequestId) return
     applyDashboard(data)
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '淘宝经营数据加载失败。'
+    if (!dashboardDisposed && requestId === dashboardRequestId) errorMessage.value = error instanceof Error ? error.message : '淘宝经营数据加载失败。'
   } finally {
     loading.value = false
   }
 }
 onMounted(() => {
-  void loadDashboard()
+  void loadDashboard().finally(() => {
+    if (!dashboardDisposed) stopDashboardEvents = subscribeTaobaoDashboard(liveDashboard.notify)
+  })
   quickFiltersScroller = quickFiltersRef.value?.closest('.main-content') ?? null
   updateQuickFiltersPinned()
   quickFiltersScroller?.addEventListener('scroll', scheduleQuickFiltersPinnedUpdate, { passive: true })
@@ -533,6 +545,10 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  dashboardDisposed = true
+  dashboardRequestId++
+  stopDashboardEvents?.()
+  liveDashboard.stop()
   galleryObserver?.disconnect()
   quickFiltersResizeObserver?.disconnect()
   cancelAnimationFrame(quickFiltersUpdateFrame)
@@ -552,9 +568,12 @@ onBeforeUnmount(() => {
             <button type='button' role='tab' :aria-selected='view === "promotion"' :class='{ active: view === "promotion" }' @click='switchView("promotion")'>推广</button>
           </div>
         </div>
-        <button type='button' class='dashboard-refresh' aria-label='刷新运营数据' :title='refreshing ? "正在重新计算" : "重新计算并刷新数据"' :aria-busy='refreshing' :disabled='loading || refreshing' @click='refreshDashboard'>
-          <RefreshCw :size='16' :class='{ spinning: refreshing }' aria-hidden='true' />
-        </button>
+        <div class='dashboard-actions'>
+          <button type='button' class='dashboard-rules' aria-haspopup='dialog' :aria-expanded='rulesOpen' @click='rulesOpen = true'>规则设定</button>
+          <button type='button' class='dashboard-refresh' aria-label='刷新运营数据' :title='refreshing ? "正在重新计算" : "重新计算并刷新数据"' :aria-busy='refreshing' :disabled='loading || refreshing' @click='refreshDashboard'>
+            <RefreshCw :size='16' :class='{ spinning: refreshing }' aria-hidden='true' />
+          </button>
+        </div>
       </header>
       <p v-if='refreshError' class='refresh-error' role='alert'>{{ refreshError }} <button type='button' :disabled='refreshing' @click='refreshDashboard'>重试</button></p>
 
@@ -562,12 +581,12 @@ onBeforeUnmount(() => {
         <AppMultiSelect v-model='selectedCategories' :options='categoryOptions' :label='categoryFilterLabel' aria-label='按类目筛选' />
         <AppYearSeasonFilter v-model:year='seasonYear' v-model:season='season' :years='years' :seasons='seasons' />
         <AppSelect v-model='level' :options='levelFilterOptions' aria-label='商品等级筛选' />
-        <AppSelect v-model='adPlanFilter' :options='adPlanFilterOptions' aria-label='按推广计划筛选' />
+        <AppSelect v-model='planFilter' :options='adPlanFilterOptions' aria-label='按推广计划筛选' />
         <div class='quick-filter-trailing'>
-          <AppDateRange v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
-          <AppSelect v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
-          <div class='cycle-tabs quick-filter-periods' role='tablist' :aria-label='view === "sales" ? "销售周期" : "推广周期"'>
-            <template v-if='view === "sales"'>
+          <AppDateRange v-if='view === "sales"' v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
+          <AppSelect v-if='view === "sales"' v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
+          <div class='cycle-tabs quick-filter-periods' role='tablist' :aria-label='salesPeriodsActive ? "销售周期" : "推广周期"'>
+            <template v-if='salesPeriodsActive'>
               <button v-for='option in periodOptions' :key='option.value' type='button' role='tab' :aria-selected='period === option.value' :class='{ active: period === option.value }' @click='period = option.value'>{{ option.label }}</button>
             </template>
             <template v-else>
@@ -581,13 +600,16 @@ onBeforeUnmount(() => {
       <div v-if='errorMessage' class='dashboard-state dashboard-error' role='alert'><span>{{ errorMessage }}</span><button type='button' @click='loadDashboard'>重新加载</button></div>
       <div v-else-if='loading' class='dashboard-state' role='status'>正在读取运营数据…</div>
       <template v-else>
-        <div class='kpi-grid' :class='{ "kpi-grid--new-period": view === "sales" && (period === "new7" || period === "new30") }' :aria-label='view === "sales" ? `${periodLabel}销售指标` : `${promotionRangeLabel}推广指标`'>
+        <div class='kpi-grid' :class='{ "kpi-grid--new-period": !awaitingLaunchDate && view === "sales" && (period === "new7" || period === "new30") }' :aria-label='view === "sales" ? `${periodLabel}销售指标` : `${promotionRangeLabel}推广指标`'>
           <article v-for='item in summaryMetrics' :key='item.label' class='kpi-item'>
             <strong>{{ item.value }}</strong><span>{{ item.label }}</span><small>{{ item.detail }}</small>
           </article>
         </div>
 
-        <div class='chart-section'>
+        <div v-if='awaitingLaunchDate' class='dashboard-state launch-date-empty' role='status'>
+          <CalendarClock :size='20' aria-hidden='true' /><span>请选择上新时间</span>
+        </div>
+        <div v-else class='chart-section'>
           <div class='chart-toolbar'>
             <div class='chart-tabs' role='tablist' aria-label='趋势图视图'>
               <button v-for='(page, index) in chartPages' :key='page.label' type='button' role='tab' :aria-selected='chartPage === index' :class='{ active: chartPage === index }' @click='chartPage = index'>{{ page.label }}</button>
@@ -618,15 +640,15 @@ onBeforeUnmount(() => {
         <AppMultiSelect v-model='selectedCategories' :options='categoryOptions' :label='categoryFilterLabel' aria-label='按类目筛选' />
         <AppYearSeasonFilter v-model:year='seasonYear' v-model:season='season' :years='years' :seasons='seasons' />
         <AppSelect v-model='level' :options='levelFilterOptions' aria-label='商品等级筛选' />
-        <AppSelect v-model='adPlanFilter' :options='adPlanFilterOptions' aria-label='按推广计划筛选' />
+        <AppSelect v-model='planFilter' :options='adPlanFilterOptions' aria-label='按推广计划筛选' />
         <div v-show='galleryToolbarPinned' ref='mergedSortRef' class='merged-sort-slot'></div>
       </div>
       <div v-show='galleryToolbarPinned' ref='mergedAdjustmentsRef' class='merged-adjustments-slot'></div>
       <div class='quick-filter-trailing'>
-        <AppDateRange v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
-        <AppSelect v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
-        <div class='cycle-tabs quick-filter-periods' role='tablist' :aria-label='view === "sales" ? "销售周期" : "推广周期"'>
-          <template v-if='view === "sales"'>
+        <AppDateRange v-if='view === "sales"' v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
+        <AppSelect v-if='view === "sales"' v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
+        <div class='cycle-tabs quick-filter-periods' role='tablist' :aria-label='salesPeriodsActive ? "销售周期" : "推广周期"'>
+          <template v-if='salesPeriodsActive'>
             <button v-for='option in periodOptions' :key='option.value' type='button' role='tab' :aria-selected='period === option.value' :class='{ active: period === option.value }' @click='period = option.value'>{{ option.label }}</button>
           </template>
           <template v-else>
@@ -673,15 +695,19 @@ onBeforeUnmount(() => {
           <button type='button' class='sort-order' :aria-label='sortOrder === "desc" ? "当前降序，点击切换升序" : "当前升序，点击切换降序"' :title='sortOrder === "desc" ? "降序" : "升序"' @click='sortOrder = sortOrder === "desc" ? "asc" : "desc"'>{{ sortOrder === 'desc' ? '↓ 降序' : '↑ 升序' }}</button>
         </Teleport>
         <Teleport :to='mergedAdjustmentsRef ?? "body"' :disabled='!galleryToolbarPinned || !mergedAdjustmentsRef'>
-        <div v-if='galleryMetricTab !== "sales"' class='adjustment-filter' aria-label='推广调整建议'>
+        <div v-if='galleryMetricTab !== "sales"' class='adjustment-filter' aria-label='推广调整建议' :aria-busy='loading'>
           <button v-for='option in adjustmentOptions' :key='option.value' type='button' :aria-pressed='adAdjustments.includes(option.value)' :aria-label='`${option.label}，${adjustmentCounts[option.value]}款商品`' :class='{ active: adAdjustments.includes(option.value) }' @click='adAdjustments = toggleValue(adAdjustments, option.value)' :title='`${option.label}：${adjustmentCounts[option.value]}款商品`'>
             <span aria-hidden='true'>{{ option.value.match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] }}</span>
-            <span class='adjustment-label'>{{ option.label }}</span>
+            <span class='adjustment-label'>{{ option.label.slice(0, 2) }}</span>
+            <span class='adjustment-count'>{{ loading || errorMessage ? '—' : adjustmentCounts[option.value] ?? 0 }}</span>
           </button>
         </div>
         </Teleport>
         <Teleport :to='mergedSearchRef ?? "body"' :disabled='!galleryToolbarPinned || !mergedSearchRef'>
+        <div class='gallery-search-tools'>
+        <TaobaoFilterTemplates :state='galleryState' @apply='applyFilterTemplate' />
         <label class='gallery-search'><span class='search-icon' aria-hidden='true'></span><input v-model='keyword' type='search' placeholder='输入商品 ID 或货号' aria-label='搜索商品 ID 或货号' /></label>
+        </div>
         </Teleport>
       </div>
 
@@ -695,12 +721,17 @@ onBeforeUnmount(() => {
       <p v-if='truncated' class='truncated-note'>当前读取 {{ compactCount(products.length) }} 款商品；共 {{ compactCount(totalCount) }} 款</p>
     </section>
   </div>
+  <TaobaoRulesDialog :open='rulesOpen' @close='rulesOpen = false' @updated='loadDashboard' />
 </template>
 
 <style scoped>
 .taobao-page { display: grid; gap: 20px; min-width: 0; padding-bottom: 24px; }
 .dashboard-panel { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--divider-subtle); border-radius: 16px; box-shadow: 0 8px 24px rgb(20 21 25 / 4%); }
 .dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; }
+.dashboard-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.dashboard-rules { display: inline-flex; height: 32px; align-items: center; justify-content: center; padding: 0 12px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; transition: color 120ms ease-out, border-color 120ms ease-out; }
+.dashboard-rules:hover { color: var(--primary); border-color: var(--primary); }
+.dashboard-rules:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .dashboard-refresh { display: inline-flex; flex: 0 0 32px; width: 32px; height: 32px; align-items: center; justify-content: center; padding: 0; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; }
 .dashboard-refresh:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); }
 .dashboard-refresh:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -745,6 +776,7 @@ onBeforeUnmount(() => {
 .trend-heading span { overflow: hidden; color: var(--on-surface-subtle); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 18px; color: var(--on-surface-muted); border-top: 1px solid var(--divider-subtle); font-size: 10px; }
 .dashboard-state, .gallery-state { display: grid; min-height: 150px; place-items: center; padding: 20px; color: var(--on-surface-muted); font-size: 12px; }
+.launch-date-empty { display: flex; min-height: 340px; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border-top: 1px solid var(--divider-subtle); }
 .dashboard-error { gap: 10px; color: var(--error); }
 .dashboard-error button { min-height: 30px; padding: 0 10px; color: var(--on-primary); background: var(--primary); border: 0; border-radius: 6px; cursor: pointer; font-size: 11px; }
 .product-gallery { min-width: 0; }
@@ -762,6 +794,9 @@ onBeforeUnmount(() => {
 .gallery-toolbar :deep(.app-filter-dropdown__trigger) { min-height: 28px; padding-inline: 9px; font-size: 10px; }
 .gallery-tabs { margin-right: 3px; }
 .gallery-tabs button { min-height: 25px; padding: 0 9px; font-size: 10px; }
+.gallery-search-tools { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 7px; margin-left: auto; }
+.gallery-search-tools :deep(.app-filter-dropdown) { flex-shrink: 0; max-width: 150px; }
+.gallery-search-tools .gallery-search { width: 200px; min-width: 0; flex: 0 1 200px; margin-left: 0; }
 .gallery-search { position: relative; display: flex; width: min(200px, 100%); height: 28px; align-items: center; margin-left: auto; background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; }
 .gallery-search .search-icon { position: absolute; top: 7px; left: 9px; }
 .gallery-search input { width: 100%; height: 100%; padding: 0 10px 0 28px; color: var(--on-surface); background: transparent; border: 0; outline: 0; font: inherit; font-size: 10px; }
@@ -770,10 +805,11 @@ onBeforeUnmount(() => {
 .adjustment-filter button { display: inline-flex; min-height: 26px; align-items: center; gap: 3px; padding: 0 7px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font-size: 9px; }
 .adjustment-filter button.active { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .adjustment-label { white-space: nowrap; }
+.adjustment-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 302px)); justify-content: space-between; gap: 12px 10px; }
 .gallery-sentinel { min-height: 28px; display: grid; place-items: center; color: var(--on-surface-subtle); font-size: 10px; }
 .truncated-note { margin: 10px 0 0; color: var(--on-surface-subtle); font-size: 10px; text-align: center; }
 @media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .kpi-grid--new-period { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi-item:nth-child(5) { border-left: 0; border-top: 1px solid var(--divider-subtle); } .kpi-item:nth-child(n + 6) { border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(4) { border-left: 0; border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(n + 4) { border-top: 1px solid var(--divider-subtle); } .kpi-grid--new-period .kpi-item:nth-child(5) { border-left: 1px solid var(--divider-subtle); } }
-@media (max-width: 760px) { .dashboard-heading { gap: 8px; } .trend-grid { grid-template-columns: minmax(0, 1fr); } .gallery-search { width: 100%; margin-left: 0; } .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); } }
+@media (max-width: 760px) { .dashboard-heading { gap: 8px; } .trend-grid { grid-template-columns: minmax(0, 1fr); } .gallery-search-tools { width: 100%; margin-left: 0; } .gallery-search-tools .gallery-search { flex-grow: 1; } .gallery-search { width: 100%; margin-left: 0; } .product-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); } }
 @media (max-width: 520px) { .taobao-page { gap: 14px; } .dashboard-panel { border-radius: 12px; } .dashboard-heading { padding: 14px 12px 10px; } .dashboard-title-row { width: 100%; justify-content: space-between; } .cycle-tabs { max-width: 100%; } .dashboard-view-tabs button, .cycle-tabs button { padding: 0 8px; font-size: 10px; } .quick-filters { gap: 6px; padding: 9px 10px; } .quick-filters :deep(.app-select__trigger) { min-height: 28px; padding-inline: 8px; font-size: 10px; } .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi-item { min-height: 78px; padding: 10px; } .kpi-item:nth-child(odd) { border-left: 0; } .kpi-item:nth-child(n + 3) { border-top: 1px solid var(--divider-subtle); } .kpi-item strong { font-size: 16px; } .chart-section { padding: 10px 8px 6px; } .trend-grid { gap: 10px; } .trend-heading span { max-width: 58%; } .dashboard-footer { align-items: flex-start; flex-direction: column; padding: 8px 10px; } .gallery-toolbar { gap: 6px; padding: 7px; } .gallery-toolbar :deep(.app-select) { flex: 1 1 calc(50% - 6px); max-width: none; } .gallery-heading h2 { font-size: 14px; } }
 </style>

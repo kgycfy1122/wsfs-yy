@@ -12,7 +12,7 @@ const quote = (value: string) => '`' + value.replaceAll('`', '``') + '`'
 
 async function sourceFingerprints(connection: PoolConnection) {
   const result: Record<string, unknown> = {}
-  for (const table of ['运营主表', '商品主图表', '推广表']) {
+  for (const table of ['参谋数据', '推广数据']) {
     const [columns] = await connection.query<RowDataPacket[]>(`SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`, [table])
     if (!columns.length) throw new Error(`缺少业务表：${table}`)
@@ -30,7 +30,7 @@ async function main() {
   const directory = resolve(config.uploadDirectory, '.diagnosis-regeneration', randomUUID())
   let before: RowDataPacket[] = [], fingerprints: Record<string, unknown> = {}
   const task = await regenerateDiagnoses(async connection => {
-    const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM `运营汇总表` ORDER BY `商品ID`')
+    const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM `诊断数据` ORDER BY `商品ID`')
     before = rows
     fingerprints = await sourceFingerprints(connection)
     await mkdir(directory, { recursive: true })
@@ -43,7 +43,7 @@ async function main() {
   const connection = await database.getConnection()
   let after: RowDataPacket[]
   try {
-    const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM `运营汇总表` ORDER BY `商品ID`')
+    const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM `诊断数据` ORDER BY `商品ID`')
     after = rows
     const sourceUnchanged = JSON.stringify(fingerprints) === JSON.stringify(await sourceFingerprints(connection))
     const oldById = new Map(before.map(row => [String(row['商品ID']), row]))

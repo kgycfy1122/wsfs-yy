@@ -54,44 +54,50 @@ test('skips only fully identical source rows and rejects invalid data before wri
   }
 })
 
-test('skips blank and dash article numbers in CSV, XLS and XLSX before validating other fields', () => {
+test('blank and dash article numbers import in CSV, XLS and XLSX', () => {
   for (const type of ['csv', 'xlsx', 'biff8']) {
-    const emptyRows = [null, '', '   ', '\t\r\n', '\u3000', '\u00a0', '\ufeff', '-', ' - ', '\u3000-\t'].map((article) => {
+    const articles = [null, '', '   ', '\t\r\n', '\u3000', '\u00a0', '\ufeff', '-', ' - ', '\u3000-\t']
+    const emptyRows = articles.map((article, index) => {
       const row = [...source]
-      row[0] = 'not-a-date'; row[1] = ''; row[3] = article; row[5] = 'invalid-count'
+      row[1] = String(1099600000000 + index); row[3] = article
       return row
     })
     const zeroArticle = [...source]; zeroArticle[1] = '1099699999998'; zeroArticle[3] = 0
     const paddedArticle = [...source]; paddedArticle[1] = '1099699999997'; paddedArticle[3] = ' K-6090541 '
     const parsed = parseOperationsFile(workbook([operationsHeaders, ...emptyRows, source, zeroArticle, paddedArticle], type), `运营.${type}`)
-    assert.equal(parsed.skippedRows, emptyRows.length, type)
-    assert.equal(parsed.rows.length, 3, type)
-    assert.deepEqual(parsed.rows.map(row => row[3]), ['K6090540', '0', 'K-6090541'], type)
+    assert.equal(parsed.skippedRows, 0, type)
+    assert.equal(parsed.rows.length, emptyRows.length + 3, type)
+    assert.deepEqual(parsed.rows.map(row => row[3]), [...articles.map(article => String(article ?? '').trim() || null), 'K6090540', '0', 'K-6090541'], type)
   }
 })
 
-test('files with only blank article numbers finish with zero imports', async () => {
+test('blank article numbers still validate IDs, dates and metrics rather than bypassing invalid data', () => {
+  for (const article of [null, '', '   ', '-', ' - ']) {
+    for (const [column, value, pattern] of [[0, 'not-a-date', /日期/], [1, '', /商品ID/], [5, 'invalid-count', /有效数值/]]) {
+      const row = [...source]; row[3] = article; row[column] = value
+      assert.throws(() => parseOperationsFile(workbook([operationsHeaders, row]), '运营.xlsx'), pattern)
+    }
+  }
   const row = [...source]; row[3] = ''
-  const parsed = parseOperationsFile(workbook([operationsHeaders, row]), '运营.xlsx')
-  assert.equal(parsed.rows.length, 0)
-  assert.equal(parsed.skippedRows, 1)
-  assert.deepEqual(await importOperations(parsed), { table: '运营主表', rows: 0, skippedRows: 1, batches: 0 })
+  const parsed = parseOperationsFile(workbook([operationsHeaders, row, Array(26).fill(null), source]), '运营.xlsx')
+  assert.equal(parsed.rows.length, 2); assert.equal(parsed.skippedRows, 1, 'fully blank rows still skip')
 })
 
-test('writes the operations table transactionally and snapshots affected composite keys', async () => {
+test('writes new operations transactionally without rereading newly inserted keys', async () => {
   const original = database.getConnection
   const events = []
   database.getConnection = async () => ({
     beginTransaction: async () => events.push('begin'),
     query: async (sql, params) => {
+      if (sql.startsWith('UPDATE `库存下单批次`')) return [{ affectedRows: 1 }, []]
       if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }], []]
       if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }], []]
       if (sql.startsWith('SELECT * FROM (SELECT DISTINCT j.id')) return [[], []]
       if (sql.startsWith('SELECT CAST(MAX(`统计日期`)')) return [[{ as_of: '2026-11-26' }], []]
-      if (sql.startsWith('SELECT')) { assert.match(sql, /`运营主表`/); events.push(['snapshot', params[0]]); return [[], []] }
-      if (sql.startsWith('INSERT INTO upload_import_changes')) { events.push('audit'); return [{ affectedRows: 1 }, []] }
-      if (sql.startsWith('UPDATE `运营汇总表` SET `诊断任务记录`')) { events.push('queue'); return [{ affectedRows: 1 }, []] }
-      assert.ok(sql.startsWith('INSERT INTO `运营主表`'))
+      if (sql.startsWith('SELECT `商品ID` AS id FROM `诊断数据`')) return [[{ id: '1099699999999' }], []]
+      if (sql.startsWith('SELECT')) { assert.match(sql, /`参谋数据`/); events.push(['snapshot', params[0]]); return [[], []] }
+      if (sql.startsWith('UPDATE `诊断数据` SET `诊断任务队列`')) { assert.match(sql, /WHERE `商品ID` = \?/); events.push('queue'); return [{ affectedRows: 1 }, []] }
+      assert.ok(sql.startsWith('INSERT INTO `参谋数据`'))
       assert.match(sql, /ON DUPLICATE KEY UPDATE/)
       for (const field of operationsColumns) assert.ok(sql.includes('`' + field + '`'))
       events.push(['write', params[0].length])
@@ -101,7 +107,7 @@ test('writes the operations table transactionally and snapshots affected composi
   })
   const control = { id: 'test-upload', shouldStop: async () => false, finish: async () => events.push('finish') }
   try {
-    assert.deepEqual(await importOperations({ rows: [expected], skippedRows: 0 }, undefined, control), { table: '运营主表', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
-    assert.deepEqual(events.map(event => Array.isArray(event) ? event[0] : event), ['begin', 'snapshot', 'write', 'snapshot', 'snapshot', 'finish', 'queue', 'commit', 'release'])
+    assert.deepEqual(await importOperations({ rows: [expected], skippedRows: 0 }, undefined, control), { table: '参谋数据', rows: 1, readRows: 1, uploadedRows: 1, updatedRows: 0, duplicateRows: 0, skippedRows: 0, batches: 1 })
+    assert.deepEqual(events.map(event => Array.isArray(event) ? event[0] : event), ['begin', 'snapshot', 'write', 'finish', 'queue', 'commit', 'release'])
   } finally { database.getConnection = original }
 })

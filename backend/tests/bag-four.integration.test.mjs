@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,7 @@ import { createPool } from 'mysql2/promise'
 import { config } from '../dist/config.js'
 import { database } from '../dist/db.js'
 import { importOperations, operationsColumns } from '../dist/operations-import.js'
-import { importProductImages } from '../dist/product-image-import.js'
+import { importDiagnosisTestInformation as importProductImages } from './summary-diagnosis-helpers.mjs'
 import { importPromotion, promotionColumns } from '../dist/promotion-import.js'
 import { runPendingDiagnoses, regenerateDiagnoses } from '../dist/taobao-diagnosis-store.js'
 import { migrateSummaryDiagnosis, currentDiagnosis, diagnosisJobs } from './summary-diagnosis-helpers.mjs'
@@ -32,12 +33,12 @@ test('bag4 persists own-channel plans, single and group decisions, remaining spe
     for (const file of ['013_create_product_main_images.sql', '014_create_promotion_table.sql', '015_add_product_main_images_updated_at.sql',
       '016_add_promotion_updated_at.sql', '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql',
       '021_promotion_upload_id.sql', '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY)')
     for (const file of ['029_sync_operations_product_ids.sql', '042_add_summary_promotion_fields.sql', '044_add_summary_cooperation_level.sql',
       '045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     await migrateSummaryDiagnosis(pool)
     database.query = pool.query.bind(pool); database.execute = pool.execute.bind(pool); database.getConnection = pool.getConnection.bind(pool)
@@ -86,7 +87,7 @@ test('bag4 persists own-channel plans, single and group decisions, remaining spe
     assert.equal(seasonal.decision.action, '🚫停止推广', 'seasonal exit wins even with missing ROI fields')
     assert.deepEqual(seasonal.groups, [])
     assert.equal((await latest('partial')).decision.status, 'missing-data', 'partial null costs must not produce inflated ROI')
-    const [saved] = await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID` = ?', ['promoted'])
+    const [saved] = await pool.query('SELECT * FROM `诊断数据` WHERE `商品ID` = ?', ['promoted'])
     assert.equal(saved[0]['人群钱袋调整'], '钱袋5:品类主推')
     assert.equal(saved[0]['关键词钱袋调整'], null)
     assert.equal(saved[0]['人群调整'], '💚增加预算')
@@ -95,21 +96,21 @@ test('bag4 persists own-channel plans, single and group decisions, remaining spe
     assert.equal(saved[0]['关键词诊断'], keyword.decision.message)
     assert.match(saved[0]['人群诊断'], /单品共1个，占比群组消耗达到60%/)
     assert.match(saved[0]['关键词诊断'], /单品共1个，占比群组消耗达到85%/)
-    assert.equal((await pool.query('SELECT `关键词钱袋调整` adjustment FROM `运营汇总表` WHERE `商品ID` = ?', ['keyword-promoted']))[0][0].adjustment, '钱袋5:品类主推')
+    assert.equal((await pool.query('SELECT `关键词钱袋调整` adjustment FROM `诊断数据` WHERE `商品ID` = ?', ['keyword-promoted']))[0][0].adjustment, '钱袋5:品类主推')
     const sources = async () => {
       const result = []
-      for (const table of ['运营主表', '商品主图表', '推广表']) result.push((await pool.query('SELECT * FROM `' + table + '` ORDER BY 1'))[0])
+      for (const table of ['参谋数据', '商品信息', '推广数据']) result.push((await pool.query('SELECT * FROM `' + table + '` ORDER BY 1'))[0])
       return result
     }
     const rawBefore = await sources(), jobsBefore = await diagnosisJobs(pool)
     await assert.rejects(regenerateDiagnoses(async () => { throw new Error('backup failed') }), /backup failed/)
     assert.deepEqual(await diagnosisJobs(pool), jobsBefore, 'backup failure cannot create a task or replace results')
-    await pool.query("UPDATE `运营汇总表` SET `人群诊断`='旧格式报告', `人群诊断状态`=JSON_SET(`人群诊断状态`, '$.decision.message', '旧格式报告') WHERE `商品ID`='promoted'")
+    await pool.query("UPDATE `诊断数据` SET `人群诊断`='旧格式报告', `人群诊断状态`=JSON_SET(`人群诊断状态`, '$.decision.message', '旧格式报告') WHERE `商品ID`='promoted'")
     const realGetConnection = database.getConnection
     database.getConnection = async () => {
       const connection = await realGetConnection.call(database), query = connection.query.bind(connection)
       connection.query = (...args) => {
-        if (typeof args[0] === 'string' && args[0].startsWith('UPDATE `运营汇总表` s JOIN (')) throw new Error('regeneration write failed')
+        if (typeof args[0] === 'string' && args[0].startsWith('UPDATE `诊断数据` s JOIN (')) throw new Error('regeneration write failed')
         return query(...args)
       }
       return connection

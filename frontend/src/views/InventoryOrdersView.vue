@@ -1,55 +1,206 @@
 <script setup lang='ts'>
-import { computed, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, ImageOff, PackageOpen, RotateCcw, Search, Send, Sparkles, Undo2, X } from '@lucide/vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ImageOff, PackageOpen, RotateCcw, Search } from '@lucide/vue'
 import AppSelect from '../components/AppSelect.vue'
+import InventoryOrderWorkflow from '../components/InventoryOrderWorkflow.vue'
 import AppDateRange from '../components/AppDateRange.vue'
 import { currentUser } from '../auth/session'
+import { fetchInventoryDetails, fetchInventoryOrderVersion, saveInventoryOrderEntry, type InventoryDetails } from '../api/inventory'
 import { inventoryStructureDimensions } from '../data/inventory-structure'
 import { columnsForOrderTab, orderTabs, type OrderTab } from '../data/inventory-orders'
+import { useInventoryOrderSummary } from '../composables/useInventoryOrderSummary'
+import { replenishmentBasis } from '../composables/inventoryBasis'
+import { isInventoryOrderField, useInventoryOrderEdits } from '../composables/useInventoryOrderEdits'
 
 const activeTab = ref<OrderTab>('spu')
+const workflowSearch = ref('')
+const details = shallowRef<InventoryDetails | null>(null)
+const detailsLoading = ref(true), detailsError = ref(''), detailPage = ref(1), detailPageSize = ref('20')
+let detailTimer: ReturnType<typeof setTimeout> | undefined
+const detailLifetime = new AbortController()
+const detailCache = new Map<string, { data: InventoryDetails; at: number }>()
+const pendingDetails = new Map<string, Promise<InventoryDetails>>()
+let detailGeneration = 0
 const columnMode = ref('all')
-const search = ref(''), category = ref(''), level = ref(''), season = ref(''), remark = ref('')
+const search = ref(''), level = ref(''), season = ref(''), remark = ref('')
 const source = ref(''), productAge = ref(''), stockStatus = ref(''), reviewStatus = ref('')
 const arrivalFrom = ref(''), arrivalTo = ref('')
 const sortKey = ref(''), sortOrder = ref<'ascending' | 'descending'>('descending')
-const spuReviewSearch = ref(''), spuReviewStatus = ref('all'), spuReviewPageSize = ref('20')
-const spuReviewSortKey = ref(''), spuReviewSortOrder = ref<'ascending' | 'descending'>('descending')
-const skuReviewSearch = ref(''), skuReviewPageSize = ref('20')
-const spuReviewStatuses = [
-  { value: 'all', label: '全部' }, { value: 'pending', label: '待审核' },
-  { value: 'approved', label: '已通过' }, { value: 'rejected', label: '已驳回' },
-]
 const pageSizeOptions = ['20', '50', '100'].map(value => ({ value, label: `${value} 条/页` }))
 
 const metrics = [
-  { label: '筛后款数', unit: '款' }, { label: '需下单款数', unit: '款' },
-  { label: '缺货款数', unit: '款' }, { label: '筛后需补件数', unit: '件' },
-  { label: '理论库存合计', unit: '件' }, { label: '近7天推广花费', unit: '元' },
+  { key: 'styleCount', label: '筛后款数', unit: '款' }, { key: 'orderStyles', label: '需下单款数', unit: '款' },
+  { key: 'outOfStockStyles', label: '缺货款数', unit: '款' }, { key: 'replenishmentUnits', label: '筛后需补件数', unit: '件' },
+  { key: 'theoreticalStock', label: '理论库存合计', unit: '件' }, { key: 'promotionSpend', label: '近7天推广花费', unit: '元' },
 ]
 const activeTabLabel = computed(() => orderTabs.find(tab => tab.key === activeTab.value)!.label)
 const isSpuReview = computed(() => activeTab.value === 'spu-review')
 const isSkuReview = computed(() => activeTab.value === 'sku-review')
-const isReview = computed(() => isSpuReview.value || isSkuReview.value)
 const isPurchase = computed(() => activeTab.value === 'purchase')
 const isGroupedOrder = computed(() => isSkuReview.value || isPurchase.value)
 const isDetail = computed(() => activeTab.value === 'spu' || activeTab.value === 'sku')
-const availableColumns = computed(() => columnsForOrderTab(activeTab.value))
+const isSpu = computed(() => activeTab.value === 'spu')
+const skuSortKeys = ['product', 'actualStock', 'orderLocked', 'purchaseTransit', 'lockedReturn', 'incomingStock', 'returnTransit', 'theoreticalStock', 'taobaoSales', 'totalSales', 'otherSales', 'dailySales', 'returnRate', 'safeDays', 'actualDays']
+const spuSortKeys = [...skuSortKeys, 'promotionSpend', 'safetyDemand', 'replenishmentUnits']
+const detailLabels: Record<string, string> = { product: '款号 / 名称' }
+const availableColumns = computed(() => columnsForOrderTab(activeTab.value).map(column => isDetail.value
+  ? { ...column, label: isSpu.value ? column.label : detailLabels[column.key] ?? column.label,
+    note: isSpu.value ? column.note : ['trend', 'totalSales', 'dailySales'].includes(column.key) ? column.note : undefined,
+    sortable: Boolean(column.sortable && (isSpu.value ? spuSortKeys : skuSortKeys).includes(column.key)) }
+  : column))
+const detailRows = computed(() => isDetail.value && details.value?.mode === activeTab.value && !detailsError.value ? details.value.rows : [])
+const canEditEntries = computed(() => currentUser.value?.role === 'admin' || currentUser.value?.role === 'super_admin')
+let entryRefresh = 0
+const edits = useInventoryOrderEdits(() => currentUser.value?.id, () => canEditEntries.value, entry => {
+  const update = (data: InventoryDetails) => data.mode !== 'spu' ? data : { ...data,
+    rows: data.rows.map(row => row.styleCode === entry.styleCode ? { ...row, [entry.field]: entry.value, ...(entry.token ? { orderEntryToken: entry.token } : {}), ...(entry.field === 'orderQuantity' ? { orderManualQuantity: entry.value } : {}) } : row) }
+  if (details.value) details.value = update(details.value)
+  for (const cached of detailCache.values()) cached.data = update(cached.data)
+  entryRefresh++; detailCache.clear(); pendingDetails.clear()
+  void loadDetails(true, true)
+}, saveInventoryOrderEntry)
+const editNotice = edits.notice
+function formatDetailValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  const text = String(value)
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text
+  const [whole, fraction = ''] = text.split('.')
+  const decimals = fraction.replace(/0+$/, '')
+  return whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (decimals ? '.' + decimals : '')
+}
+function detailCell(row: InventoryDetails['rows'][number], key: string) {
+  if (key === 'trend') return '—'
+  const value = row[key]
+  if (value === null || value === undefined || value === '') return '—'
+  if (key === 'returnRate') return (Number(value) * 100).toFixed(2) + '%'
+  if (['dailySales', 'actualDays', 'safetyDemand'].includes(key)) return Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })
+  return formatDetailValue(value)
+}
+function cellTitle(row: InventoryDetails['rows'][number], key: string) {
+  const note = details.value?.notes?.[key]
+  return [detailCell(row, key), note].filter(Boolean).join('；')
+}
+function trendSegments(value: unknown) {
+  if (!Array.isArray(value) || !value.some(item => typeof item === 'number') || value.every(item => item === 0)) return []
+  const quantities = value.filter((item): item is number => typeof item === 'number')
+  const minimum = Math.min(0, ...quantities), maximum = Math.max(0, ...quantities), range = Math.max(1, maximum - minimum)
+  const segments: string[] = []; let segment: string[] = []
+  value.forEach((item, index) => {
+    if (item === null) {
+      if (segment.length) segments.push(segment.join(' ')); segment = []; return
+    }
+    segment.push(`${4 + index * 12},${30 - (Number(item) - minimum) / range * 24}`)
+  })
+  if (segment.length) segments.push(segment.join(' '))
+  return segments
+}
+function trendTitle(row: InventoryDetails['rows'][number]) {
+  return Array.isArray(row.trend) ? '聚水潭销售·淘宝渠道销售数量；' + row.trend.map((value, index) => `${(details.value?.trendDates ?? details.value?.dates)?.[index] ?? ''}：${value === null ? '无数据' : value + '件'}`).join('；') : '暂无聚水潭淘宝渠道销售数量'
+}
+function detailMetric(key: string) {
+  if (!orderSummary.value || !key) return '—'
+  return formatDetailValue(orderSummary.value[key as keyof InventoryDetails['summary']]) || '—'
+}
+function imageUrl(value: unknown) {
+  return typeof value === 'string' && /^https?:\/\//i.test(value) ? value : null
+}
+function detailQuery(mode = activeTab.value as 'spu' | 'sku') {
+  const supportedSort = (mode === 'spu' ? spuSortKeys : skuSortKeys).includes(sortKey.value)
+  return { mode, basis: replenishmentBasis.value, search: search.value, category: '', sort: supportedSort ? sortKey.value : 'product',
+    order: supportedSort ? sortOrder.value : 'ascending', page: detailPage.value, pageSize: Number(detailPageSize.value),
+    level: mode === 'spu' ? level.value : '', stockStatus: mode === 'spu' ? stockStatus.value : '', season: mode === 'spu' ? season.value : '',
+    arrivalFrom: mode === 'spu' ? arrivalFrom.value : '', arrivalTo: mode === 'spu' ? arrivalTo.value : '' }
+}
+const detailKey = (query: Parameters<typeof fetchInventoryDetails>[0]) => JSON.stringify(query)
+function readDetails(query: Parameters<typeof fetchInventoryDetails>[0]) {
+  const key = detailKey(query)
+  const cached = detailCache.get(key)
+  if (cached && Date.now() - cached.at < 15000) return Promise.resolve(cached.data)
+  const pending = pendingDetails.get(key)
+  if (pending) return pending
+  const refresh = entryRefresh
+  const request = fetchInventoryDetails(query, detailLifetime.signal).then(data => {
+    if (detailLifetime.signal.aborted || refresh !== entryRefresh) return data
+    detailCache.delete(key)
+    detailCache.set(key, { data, at: Date.now() })
+    if (detailCache.size > 12) detailCache.delete(detailCache.keys().next().value!)
+    return data
+  }).finally(() => { if (pendingDetails.get(key) === request) pendingDetails.delete(key) })
+  pendingDetails.set(key, request)
+  return request
+}
+watch(() => currentUser.value?.id, () => { entryRefresh++; detailCache.clear(); pendingDetails.clear(); queueDetails() })
+const { summary: orderSummary, notes: summaryNotes, loading: summaryLoading, error: summaryError, reload: reloadSummary } = useInventoryOrderSummary(
+  () => ({ basis: replenishmentBasis.value, search: search.value, category: '', level: level.value, stockStatus: stockStatus.value,
+    season: season.value, arrivalFrom: arrivalFrom.value, arrivalTo: arrivalTo.value }),
+  () => currentUser.value?.id,
+  query => readDetails({ ...detailQuery('spu'), ...query }),
+)
+function retrySummary() {
+  detailCache.delete(detailKey({ ...detailQuery('spu'), sort: 'product', order: 'ascending', page: 1, pageSize: 20 }))
+  reloadSummary()
+}
+async function loadDetails(force = false, keep = false) {
+  const generation = ++detailGeneration
+  if (!isDetail.value) { detailsLoading.value = false; return }
+  const query = detailQuery(), key = detailKey(query)
+  if (force) detailCache.delete(key)
+  const cached = detailCache.get(key)
+  if (!keep) details.value = cached?.data ?? null
+  detailsLoading.value = !keep && !cached; detailsError.value = ''
+  try {
+    const result = await readDetails(query)
+    if (!detailLifetime.signal.aborted && generation === detailGeneration) {
+      details.value = result
+      // Prioritize the visible result before preparing its companion view.
+      void readDetails(detailQuery(query.mode === 'spu' ? 'sku' : 'spu')).catch(() => {})
+    }
+  } catch (error) {
+    if (!detailLifetime.signal.aborted && generation === detailGeneration) detailsError.value = error instanceof Error ? error.message : '库存明细读取失败 请重试'
+  } finally { if (generation === detailGeneration) detailsLoading.value = false }
+}
+function queueDetails(delay = 0) {
+  detailGeneration += 1; clearTimeout(detailTimer)
+  if (!isDetail.value) { detailsLoading.value = false; return }
+  if (delay) { detailsLoading.value = true; detailTimer = setTimeout(() => { void loadDetails() }, delay) }
+  else void loadDetails()
+}
+watch([activeTab, search, sortKey, sortOrder, detailPageSize, level, stockStatus, season, arrivalFrom, arrivalTo, replenishmentBasis], (values, previous) => {
+  detailPage.value = 1
+  const typing = previous && values[0] === previous[0] && values[1] !== previous[1]
+  queueDetails(typing ? 120 : 0)
+}, { immediate: true })
+watch(detailPage, () => queueDetails())
+let orderVersion = ''
+async function checkOrderVersion() {
+  if (!isDetail.value || document.visibilityState === 'hidden') return
+  try {
+    const result = await fetchInventoryOrderVersion(detailLifetime.signal)
+    const token = details.value?.rows[0]?.orderEntryToken
+    const previous = orderVersion || (typeof token === 'string' ? token.split(':').slice(0, 2).join(':') : '')
+    orderVersion = result.version
+    if (previous && previous !== result.version) {
+      entryRefresh++; detailCache.clear(); pendingDetails.clear()
+      void loadDetails(true, true); reloadSummary()
+    }
+  } catch { /* 暂时断网时保留当前输入 下次检查重试 */ }
+}
+const orderVersionTimer = setInterval(() => void checkOrderVersion(), 30000)
+window.addEventListener('focus', checkOrderVersion)
+onBeforeUnmount(() => { clearInterval(orderVersionTimer); window.removeEventListener('focus', checkOrderVersion); clearTimeout(detailTimer); detailLifetime.abort(); detailCache.clear(); pendingDetails.clear() })
 const visibleColumns = computed(() => availableColumns.value.filter(column => !isDetail.value || columnMode.value === 'all' || column.compact))
 const tableWidth = computed(() => visibleColumns.value.reduce((width, column) => width + column.width, isGroupedOrder.value ? 144 : 184))
-const activeSortKey = computed(() => isSpuReview.value ? spuReviewSortKey.value : sortKey.value)
-const activeSortOrder = computed(() => isSpuReview.value ? spuReviewSortOrder.value : sortOrder.value)
-const hasFilters = computed(() => isPurchase.value ? false : isSkuReview.value ? Boolean(skuReviewSearch.value) : isSpuReview.value ? Boolean(spuReviewSearch.value || spuReviewStatus.value !== 'all') : [search.value, category.value, level.value, season.value, remark.value, source.value,
-  productAge.value, stockStatus.value, reviewStatus.value, arrivalFrom.value, arrivalTo.value].some(Boolean))
+const activeSortKey = computed(() => sortKey.value)
+const activeSortOrder = computed(() => sortOrder.value)
+const hasFilters = computed(() => [search.value, level.value, season.value, remark.value, source.value, productAge.value, stockStatus.value, reviewStatus.value, arrivalFrom.value, arrivalTo.value].some(Boolean))
 const emptyTitle = computed(() => hasFilters.value ? '暂无符合条件的数据' : `暂无${activeTabLabel.value.replace('明细', '')}数据`)
 
 function dimensionOptions(key: string, label: string) {
   const items = inventoryStructureDimensions.find(dimension => dimension.key === key)?.items ?? []
   return [{ value: '', label }, ...items.filter(item => item.label && item.label !== '其他').map(item => ({ value: item.label, label: item.label }))]
 }
-const categoryOptions = dimensionOptions('category', '全部类目')
-const levelOptions = dimensionOptions('sales-level', '全部层级')
-const seasonOptions = dimensionOptions('season', '全部季节')
+const levelOptions = [{ value: '', label: '全部层级' }, ...['零动销款', '滞销款', '平销款', '潜力款', '热卖款', '爆款'].map(value => ({ value, label: value }))]
+const seasonOptions = computed(() => [{ value: '', label: '全部季节' }, ...(details.value?.seasons ?? []).map(value => ({ value, label: value }))])
 const sourceOptions = dimensionOptions('source', '全部来源')
 const ageOptions = dimensionOptions('new-old', '新老品')
 const remarkOptions = [{ value: '', label: '不限备注' }, { value: 'exclude-offline', label: '不含下架' }, { value: 'offline', label: '仅看下架' }]
@@ -57,26 +208,12 @@ const stockOptions = [{ value: '', label: '库存状态' }, { value: 'shortage',
 const reviewOptions = [{ value: '', label: '审核状态' }, { value: 'pending', label: '待审核' }, { value: 'approved', label: '已通过' }, { value: 'withdrawn', label: '已撤回' }]
 
 function resetFilters() {
-  if (isSkuReview.value) {
-    skuReviewSearch.value = ''
-    return
-  }
-  if (isSpuReview.value) {
-    spuReviewSearch.value = ''; spuReviewStatus.value = 'all'
-    spuReviewSortKey.value = ''; spuReviewSortOrder.value = 'descending'
-    return
-  }
-  search.value = ''; category.value = ''; level.value = ''; season.value = ''; remark.value = ''
+  search.value = ''; level.value = ''; season.value = ''; remark.value = ''
   source.value = ''; productAge.value = ''; stockStatus.value = ''; reviewStatus.value = ''
   arrivalFrom.value = ''; arrivalTo.value = ''; sortKey.value = ''; sortOrder.value = 'descending'
 }
 
 function sortBy(key: string) {
-  if (isSpuReview.value) {
-    spuReviewSortOrder.value = spuReviewSortKey.value === key && spuReviewSortOrder.value === 'descending' ? 'ascending' : 'descending'
-    spuReviewSortKey.value = key
-    return
-  }
   sortOrder.value = sortKey.value === key && sortOrder.value === 'descending' ? 'ascending' : 'descending'
   sortKey.value = key
 }
@@ -89,7 +226,7 @@ function handleTabKeydown(event: KeyboardEvent) {
   const tab = orderTabs[nextIndex]
   if (!tab) return
   event.preventDefault()
-  activeTab.value = tab.key
+  workflowSearch.value = ''; activeTab.value = tab.key
   ;(event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`#order-tab-${tab.key}`)?.focus()
 }
 
@@ -118,100 +255,52 @@ watch(columnMode, () => {
 
 <template>
   <div class='orders-page' :class='{ "is-spu-review": isSpuReview, "is-sku-review": isSkuReview, "is-purchase": isPurchase }'>
-    <section v-if='isDetail' class='order-metrics' aria-label='下单概况'>
+    <section v-if='isDetail' class='order-metrics' aria-label='下单概况' :aria-busy='summaryLoading'>
       <dl>
         <div v-for='metric in metrics' :key='metric.label' class='order-metric'>
           <dt>{{ metric.label }}</dt>
-          <dd><strong aria-label='尚未接入数据'>—</strong><span>{{ metric.unit }}</span></dd>
+          <dd><strong :title='summaryNotes?.[metric.key]'>{{ detailMetric(metric.key) }}</strong><span>{{ metric.unit }}</span></dd>
         </div>
       </dl>
+      <p v-if='summaryError' class='summary-error' role='alert'>{{ summaryError }} <button type='button' class='action-button' :disabled='summaryLoading' @click='retrySummary'>重试</button></p>
     </section>
 
     <div class='orders-toolbar'>
       <div class='segmented order-tabs' role='tablist' aria-label='下单看板视图' @keydown='handleTabKeydown'>
         <button v-for='tab in orderTabs' :id='`order-tab-${tab.key}`' :key='tab.key' type='button' role='tab'
           :aria-selected='activeTab === tab.key' :tabindex='activeTab === tab.key ? 0 : -1'
-          aria-controls='orders-panel' @click='activeTab = tab.key'>{{ tab.label }}</button>
+          aria-controls='orders-panel' @click='workflowSearch = ""; activeTab = tab.key'>{{ tab.label }}</button>
       </div>
       <div v-if='isDetail' class='table-actions'>
-        <button class='action-button' type='button' disabled title='下单数据及建议接口尚未接入'><Sparkles :size='14' aria-hidden='true' />AI 建议</button>
-        <button class='action-button primary' type='button' disabled title='暂无可审核数据'><Check :size='14' aria-hidden='true' />批量通过</button>
-        <button class='action-button' type='button' disabled title='暂无可撤回数据'><Undo2 :size='14' aria-hidden='true' />批量撤回</button>
+        <div class='segmented' role='group' aria-label='补货计算口径'>
+          <button type='button' :aria-pressed='replenishmentBasis === "daily"' @click='replenishmentBasis = "daily"'>日常口径</button>
+          <button type='button' :aria-pressed='replenishmentBasis === "promotion"' @click='replenishmentBasis = "promotion"'>大促口径</button>
+        </div>
         <div class='segmented' role='group' aria-label='表格列模式'>
           <button type='button' :aria-pressed='columnMode === "compact"' @click='columnMode = "compact"'>精简列</button>
           <button type='button' :aria-pressed='columnMode === "all"' @click='columnMode = "all"'>全部列</button>
         </div>
-        <button class='action-button' type='button' disabled title='暂无可导出数据'><Download :size='14' aria-hidden='true' />导出 CSV</button>
-        <button class='action-button' type='button' disabled title='暂无可导出数据'><Download :size='14' aria-hidden='true' />导出 Excel</button>
       </div>
     </div>
 
-    <form v-if='isSpuReview' class='spu-review-filters' aria-label='SPU审核筛选' @submit.prevent>
-      <div class='order-search'><Search :size='15' aria-hidden='true' /><input v-model='spuReviewSearch' type='search' placeholder='搜索款号 / 名称' aria-label='搜索审核款号或名称' /></div>
-      <div class='spu-review-counts' role='status' aria-label='审核数量尚未接入'>
-        <span>待审核 <strong>—</strong> 款</span><span aria-hidden='true'>/</span>
-        <span>已通过 <strong>—</strong> 款</span><span aria-hidden='true'>/</span>
-        <span>已驳回 <strong>—</strong> 款</span>
-      </div>
-      <div class='spu-review-actions'>
-        <button class='action-button primary' type='button' disabled title='暂无可审核数据'><Check :size='14' aria-hidden='true' />批量通过</button>
-        <button class='action-button' type='button' disabled title='暂无可审核数据'><X :size='14' aria-hidden='true' />批量驳回</button>
-        <div class='segmented spu-review-statuses' role='group' aria-label='SPU审核状态'>
-          <button v-for='status in spuReviewStatuses' :key='status.value' type='button'
-            :aria-pressed='spuReviewStatus === status.value' @click='spuReviewStatus = status.value'>{{ status.label }}</button>
-        </div>
-      </div>
-    </form>
+    <InventoryOrderWorkflow v-if='!isDetail' :tab='activeTab' :initial-search='workflowSearch' />
 
-    <form v-else-if='isSkuReview' class='sku-review-filters' aria-label='SKU审核筛选' @submit.prevent>
-      <div class='order-search'><Search :size='15' aria-hidden='true' /><input v-model='skuReviewSearch' type='search' placeholder='搜索款号 / 名称' aria-label='搜索SKU审核款号或名称' /></div>
-      <div class='sku-review-actions'>
-        <label class='sku-review-select-all'><input type='checkbox' disabled />全选全部款</label>
-        <span class='sku-review-selection' role='status'>已选 0 / 共 <span aria-label='SKU总数尚未接入'>—</span> 个 SKU</span>
-        <button class='action-button primary' type='button' disabled title='暂无可审核SKU'><Check :size='14' aria-hidden='true' />批量通过</button>
-        <button class='action-button' type='button' disabled title='暂无可撤回SKU'><Undo2 :size='14' aria-hidden='true' />批量撤回</button>
-      </div>
-    </form>
-
-    <section v-else-if='isPurchase' class='purchase-summary' aria-label='采购单汇总'>
-      <p class='purchase-totals' role='status' aria-label='采购单数量尚未接入'>共 <strong>—</strong> 款 · <strong>—</strong> 个 SKU · 合计 <strong>—</strong> 件</p>
-      <div class='purchase-actions'>
-        <label class='sku-review-select-all'><input type='checkbox' disabled />全选全部款</label>
-        <span class='sku-review-selection' role='status'>已选 0 / 共 <span aria-label='采购单SKU总数尚未接入'>—</span> 个 SKU</span>
-        <button class='action-button' type='button' disabled title='暂无可撤回采购明细'><Undo2 :size='14' aria-hidden='true' />批量撤回</button>
-        <button class='action-button' type='button' disabled title='采购单发送接口尚未接入'><Send :size='14' aria-hidden='true' />发送采购单</button>
-        <button class='action-button' type='button' disabled title='暂无可导出采购数据'><Download :size='14' aria-hidden='true' />导出 CSV</button>
-        <button class='action-button' type='button' disabled title='暂无可导出采购数据'><Download :size='14' aria-hidden='true' />导出 Excel</button>
-        <button class='action-button primary' type='button' disabled title='暂无可标记采购明细'><Check :size='14' aria-hidden='true' />标记已下单</button>
-      </div>
-    </section>
-
-    <form v-else class='order-filters' aria-label='下单筛选' @submit.prevent>
-      <div class='order-search'><Search :size='15' aria-hidden='true' /><input v-model='search' type='search' placeholder='搜索款号 / 名称' aria-label='搜索款号或名称' /></div>
-      <AppSelect v-model='category' :options='categoryOptions' aria-label='筛选类目' />
-      <AppSelect v-model='level' :options='levelOptions' aria-label='筛选层级' />
-      <AppSelect v-model='season' :options='seasonOptions' aria-label='筛选季节' />
-      <AppSelect v-model='remark' :options='remarkOptions' aria-label='筛选备注' />
-      <AppSelect v-model='source' :options='sourceOptions' aria-label='筛选款式来源' />
-      <AppSelect v-model='productAge' :options='ageOptions' aria-label='筛选新老品' />
-      <AppSelect v-model='stockStatus' :options='stockOptions' aria-label='筛选库存状态' />
-      <AppSelect v-model='reviewStatus' :options='reviewOptions' aria-label='筛选审核状态' />
-      <AppDateRange v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新日期' aria-label='筛选上新日期' />
+    <form v-if='isDetail' class='order-filters' aria-label='下单筛选' @submit.prevent>
+      <div class='order-search'><Search :size='15' aria-hidden='true' /><input v-model='search' type='search' :placeholder='activeTab === "sku" ? "搜索款号 / SKU / 名称" : "搜索款号 / 名称"' aria-label='搜索款号或名称' /></div>
+      <AppSelect v-model='level' :disabled='!isSpu' :options='levelOptions' aria-label='筛选层级' />
+      <AppSelect v-model='season' :disabled='!isSpu' :options='seasonOptions' aria-label='筛选季节' />
+      <AppSelect v-model='remark' :disabled='isDetail' title='商品库存暂无已确认的对应字段或规则' :options='remarkOptions' aria-label='筛选备注' />
+      <AppSelect v-model='source' :disabled='isDetail' title='商品库存暂无已确认的对应字段或规则' :options='sourceOptions' aria-label='筛选款式来源' />
+      <AppSelect v-model='productAge' :disabled='isDetail' title='商品库存暂无已确认的对应字段或规则' :options='ageOptions' aria-label='筛选新老品' />
+      <AppSelect v-model='stockStatus' :disabled='!isSpu' :options='stockOptions' aria-label='筛选库存状态' />
+      <AppSelect v-model='reviewStatus' :disabled='isDetail' title='商品库存暂无已确认的对应字段或规则' :options='reviewOptions' aria-label='筛选审核状态' />
+      <AppDateRange :disabled='!isSpu' v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新日期' aria-label='筛选上新日期' />
       <button class='reset-button' type='button' title='重置全部筛选' aria-label='重置全部筛选' @click='resetFilters'><RotateCcw :size='14' aria-hidden='true' /></button>
-      <span class='filter-count' role='status'>当前 0 行</span>
+      <span class='filter-count' role='status'>{{ detailsLoading ? '读取中…' : detailsError ? '读取失败' : `共 ${details?.total ?? 0} 行` }}</span>
     </form>
 
-    <section id='orders-panel' role='tabpanel' :aria-labelledby='`order-tab-${activeTab}`' tabindex='0' class='orders-table-panel'>
-      <header v-if='isGroupedOrder' class='sku-review-product'>
-        <div class='sku-review-image' aria-label='商品图片尚未接入'><ImageOff :size='20' aria-hidden='true' /></div>
-        <div class='sku-review-product-info'>
-          <h2>款式 / 名称 —</h2>
-          <div v-if='isPurchase' class='sku-review-product-meta'><span>款号 —</span><span>合计下单 — 件</span><span>— 个 SKU</span></div>
-          <div v-else class='sku-review-product-meta'><span>款号 —</span><span>建议整款下单数 —</span><span>待审核 — / —</span></div>
-        </div>
-        <button v-if='isPurchase' class='action-button' type='button' disabled title='暂无可撤回款式'>整款撤回</button>
-        <button v-else class='action-button primary' type='button' disabled title='暂无可审核款式'>整款通过</button>
-      </header>
+    <p v-if='isDetail && detailsError' class='detail-error' role='alert'>{{ detailsError }} <button class='action-button' type='button' @click='loadDetails(true)'>重试</button></p>
+    <section id='orders-panel' role='tabpanel' :aria-labelledby='`order-tab-${activeTab}`' tabindex='0' v-if='isDetail' class='orders-table-panel'>
       <div class='table-scroll' role='region' :aria-label='`${activeTabLabel}数据表格`' tabindex='0'>
         <table class='orders-table' :style='{ minWidth: `${tableWidth}px` }' :aria-label='activeTabLabel'>
           <colgroup><col v-if='!isGroupedOrder' style='width: 40px' /><col v-for='column in visibleColumns' :key='column.key' :style='{ width: `${column.width}px` }' /><col style='width: 144px' /></colgroup>
@@ -229,7 +318,35 @@ watch(columnMode, () => {
             </th>
             <th scope='col' class='operation-column'>操作</th>
           </tr></thead>
-          <tbody><tr class='empty-row' :aria-hidden='isGroupedOrder ? undefined : true'><td :colspan='visibleColumns.length + (isGroupedOrder ? 1 : 2)'>
+          <tbody>
+          <template v-if='isDetail && !detailsLoading'>
+            <tr v-for='row in detailRows' :key='row.id' class='inventory-detail-row' :data-detail-id='row.id'>
+              <td class='selection-column'><input type='checkbox' disabled aria-label='请在审核页操作' /></td>
+              <td v-for='column in visibleColumns' :key='column.key'><div class='detail-cell' :class='{ "is-numeric": !["image", "product", "sku", "trend", "level", "remark", "status"].includes(column.key) }'>
+                <template v-if='column.key === "image"'><img v-if='imageUrl(row.image)' class='detail-image' :src='imageUrl(row.image)!' alt='' loading='lazy' referrerpolicy='no-referrer' /><ImageOff v-else :size='20' class='detail-image-empty' aria-label='暂无图片' /></template>
+                <div v-else-if='column.key === "product"' class='detail-product' :title='(isSpu ? [row.category, row.styleCode] : [row.category, row.styleCode, row.name]).filter(Boolean).join(" / ")'><strong>{{ isSpu ? row.category || '—' : row.styleCode || '—' }}</strong><span>{{ isSpu ? row.styleCode || '—' : row.name || '—' }}</span><small v-if='!isSpu'>{{ row.category || '' }}</small></div>
+                <div v-else-if='column.key === "sku"' class='detail-product'><strong>{{ row.sku }}</strong><span>{{ [row.color, row.size].filter(Boolean).join(' / ') }}</span></div>
+                <svg v-else-if='column.key === "trend" && Array.isArray(row.trend) && trendSegments(row.trend).length' class='detail-trend' viewBox='0 0 80 36' role='img' :aria-label='trendTitle(row)'><title>{{ trendTitle(row) }}</title><polyline v-for='(points, index) in trendSegments(row.trend)' :key='index' :points='points' /><g v-for='(points, index) in trendSegments(row.trend)' :key='`points-${index}`'><circle v-for='point in points.split(" ")' :key='point' :cx='point.split(",")[0]' :cy='point.split(",")[1]' r='1.75' /></g></svg>
+                <div v-else-if='isSpu && canEditEntries && isInventoryOrderField(column.key)' class='entry-editor'>
+                  <input class='entry-input' :class='{ "is-number": column.key === "orderQuantity" }' type='text'
+                    :inputmode='column.key === "orderQuantity" ? "numeric" : "text"' :maxlength='column.key === "remark" ? 2000 : column.key === "minimumOrder" ? 255 : 9'
+                    :aria-label='`${row.styleCode} ${column.label}`' :aria-invalid='Boolean(edits.state(row, column.key)?.error)'
+                    :aria-busy='edits.state(row, column.key)?.saving' :disabled='edits.state(row, column.key)?.saving'
+                    :value='edits.text(row, column.key)' placeholder='—'
+                    @input='edits.change(row, column.key, ($event.target as HTMLInputElement).value)'
+                    @blur='edits.save(row, column.key)' @keydown.esc.prevent='edits.cancel(row, column.key); ($event.target as HTMLInputElement).blur()' @keydown.enter.prevent='($event.target as HTMLInputElement).blur()' />
+                  <div v-if='edits.state(row, column.key)?.error' class='entry-error' role='alert'>
+                    <span :title='edits.state(row, column.key)?.error'>{{ edits.state(row, column.key)?.error }}</span>
+                    <button type='button' @click='edits.save(row, column.key)'>重试</button>
+                  </div>
+                </div>
+                <span v-else class='detail-value' :class='{ "has-need": column.key === "replenishmentUnits" && Number(row[column.key]) > 0 }' :title='cellTitle(row, column.key)'>{{ detailCell(row, column.key) }}</span>
+              </div></td>
+              <td class='operation-column'><button v-if='isSpu' class='action-button' type='button' @click='workflowSearch = String(row.styleCode); activeTab = "spu-review"'>审核</button></td>
+            </tr>
+          </template>
+          <template v-if='isDetail && detailsLoading'><tr v-for='index in 5' :key='index' class='detail-skeleton' aria-hidden='true'><td :colspan='visibleColumns.length + 2'><span></span></td></tr></template>
+          <tr v-if='!isDetail || (!detailsLoading && !detailRows.length)' class='empty-row' :aria-hidden='isGroupedOrder ? undefined : true'><td :colspan='visibleColumns.length + (isGroupedOrder ? 1 : 2)'>
             <div v-if='isGroupedOrder' class='sku-review-empty' aria-live='polite'>
               <PackageOpen :size='32' :stroke-width='1.25' aria-hidden='true' />
               <strong>{{ emptyTitle }}</strong>
@@ -239,35 +356,22 @@ watch(columnMode, () => {
           </td></tr></tbody>
         </table>
       </div>
-      <div v-if='!isGroupedOrder' class='orders-empty' aria-live='polite'>
+      <div v-if='!isGroupedOrder && (!isDetail || (!detailsLoading && !detailRows.length))' class='orders-empty' aria-live='polite'>
         <PackageOpen :size='36' :stroke-width='1.25' aria-hidden='true' />
         <strong>{{ emptyTitle }}</strong>
-        <p>{{ isSpuReview ? '接入SPU审核数据后查看待审核款式。' : `接入库存、销量及下单规则后查看${activeTabLabel}。` }}</p>
+        <p>{{ isSpuReview ? '接入SPU审核数据后查看待审核款式。' : detailsError ? '读取失败 请重试' : hasFilters ? '调整搜索或分类后重试' : activeTab === 'spu' ? '商品库存暂无有款式编码的记录 同步库存后查看' : '商品库存暂无记录 同步库存后查看' }}</p>
         <button v-if='hasFilters' type='button' class='action-button' @click='resetFilters'>重置筛选</button>
       </div>
-      <template v-if='isSkuReview'>
-        <dl class='sku-review-totals' aria-label='SKU下单汇总'>
-          <div><dt>尺码合计</dt><dd>—</dd></div><div><dt>明细合计</dt><dd>—</dd></div>
-          <div><dt>整款下单数</dt><dd>—</dd></div><div><dt>差额</dt><dd>—</dd></div>
-        </dl>
-        <section class='sku-review-distribution' aria-labelledby='sku-review-distribution-title'>
-          <div class='sku-review-distribution-header'>
-            <h3 id='sku-review-distribution-title'>颜色结构 · 销量占比 vs 分配占比</h3>
-            <span>满足周转目标：— 天 / 目标 — 天</span>
-          </div>
-          <div class='sku-review-legend' aria-label='颜色结构图例'><span><i class='sales-swatch' aria-hidden='true'></i>销量占比</span><span><i class='allocation-swatch' aria-hidden='true'></i>分配占比</span></div>
-          <div class='sku-review-distribution-empty'>接入颜色销量及SKU分配数据后显示对比。</div>
-        </section>
-      </template>
-      <nav v-if='isReview' class='spu-review-pagination' :aria-label='`${activeTabLabel}分页`'>
-        <span aria-label='审核总数尚未接入'>共 — 款</span>
-        <button type='button' class='pagination-arrow' aria-label='上一页' disabled><ChevronLeft :size='14' aria-hidden='true' /></button>
-        <span class='current-page' aria-current='page'>1</span>
-        <button type='button' class='pagination-arrow' aria-label='下一页' disabled><ChevronRight :size='14' aria-hidden='true' /></button>
-        <AppSelect v-if='isSpuReview' v-model='spuReviewPageSize' :options='pageSizeOptions' aria-label='每页审核款数' />
-        <AppSelect v-else v-model='skuReviewPageSize' :options='pageSizeOptions' aria-label='每页SKU审核款数' />
+<nav v-if='isDetail' class='spu-review-pagination' aria-label='库存明细分页'>
+        <span>共 {{ details?.total ?? 0 }} {{ activeTab === 'spu' ? '款' : '个 SKU' }}</span>
+        <button class='pagination-arrow' type='button' aria-label='上一页' :disabled='detailsLoading || !details || details.page <= 1' @click='detailPage = (details?.page ?? 1) - 1'><ChevronLeft :size='14' aria-hidden='true' /></button>
+        <span class='current-page' aria-current='page'>{{ details?.page ?? 1 }}</span>
+        <button class='pagination-arrow' type='button' aria-label='下一页' :disabled='detailsLoading || !details || details.page >= details.pages' @click='detailPage = (details?.page ?? 1) + 1'><ChevronRight :size='14' aria-hidden='true' /></button>
+        <AppSelect v-model='detailPageSize' :options='pageSizeOptions' aria-label='每页明细条数' />
       </nav>
+
     </section>
+    <Teleport to='body'><Transition name='entry-toast'><div v-if='editNotice' class='entry-toast' role='status'>{{ editNotice }}</div></Transition></Teleport>
   </div>
 </template>
 
@@ -279,6 +383,38 @@ watch(columnMode, () => {
   gap: 12px;
   min-width: 0;
 }
+.detail-error { margin: 0; color: var(--error); font-size: 12px; }
+.summary-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0 20px 12px; color: var(--error); font-size: 12px; }
+.detail-cell { display: flex; height: 48px; min-width: 0; align-items: center; overflow: hidden; }
+.detail-cell.is-numeric { justify-content: flex-end; }
+.detail-product { display: flex; width: 100%; min-width: 0; max-height: 48px; flex-direction: column; gap: 0; line-height: 16px; }
+.detail-product > *, .detail-value { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.detail-product strong { font-weight: 500; }
+.detail-product span, .detail-product small { color: var(--on-surface-muted); }
+.detail-image { display: block; flex: 0 0 40px; width: 40px; height: 48px; object-fit: contain; border-radius: 8px; }
+.detail-image-empty { color: var(--on-surface-subtle); }
+.inventory-detail-row { height: 64px; }
+.inventory-detail-row td { box-sizing: border-box; height: 64px; padding: 7px 12px; overflow: hidden; vertical-align: middle; border-bottom: 1px solid var(--divider-subtle); background: var(--surface); font-variant-numeric: tabular-nums; }
+.inventory-detail-row .selection-column { padding-inline: 0; }
+.detail-skeleton td { box-sizing: border-box; height: 64px; padding: 8px 12px; }
+.detail-trend { display: block; width: 80px; height: 36px; flex: 0 0 80px; overflow: hidden; color: var(--order-accent); }
+.detail-trend polyline { fill: none; stroke: currentColor; stroke-width: 1.5px; }
+.detail-trend circle { fill: currentColor; }
+.detail-value.has-need { color: #c25a2f; }
+.entry-editor { display: flex; flex-direction: column; width: 100%; min-width: 0; gap: 2px; }
+.entry-input { box-sizing: border-box; width: 100%; height: 28px; min-width: 0; padding: 0 10px; color: var(--on-surface); background: var(--surface); border: 1px solid var(--divider); border-radius: 18px; font: inherit; outline: none; transition: border-color 120ms ease-out; }
+.entry-input.is-number { text-align: right; }
+.entry-input:focus { border-color: var(--order-accent); }
+.entry-input[aria-invalid='true'] { border-color: var(--error); }
+.entry-input:disabled { opacity: .6; }
+.entry-error { display: flex; gap: 4px; min-width: 0; color: var(--error); font-size: 10px; line-height: 14px; }
+.entry-error span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.entry-error button { flex-shrink: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+.entry-toast { position: fixed; top: 24px; left: 50%; z-index: 1200; padding: 10px 20px; border: 1px solid var(--divider); border-radius: 18px; background: var(--surface); color: var(--on-surface); box-shadow: 0 4px 20px #14151914; transform: translateX(-50%); font-size: 12px; }
+.entry-toast-enter-active, .entry-toast-leave-active { transition: opacity 180ms ease-out, transform 180ms ease-out; }
+.entry-toast-enter-from, .entry-toast-leave-to { opacity: 0; transform: translate(-50%, -6px); }
+@media (prefers-reduced-motion: reduce) { .entry-toast-enter-active, .entry-toast-leave-active { transition: none; } }
+.detail-skeleton span { display: block; height: 12px; border-radius: 4px; background: var(--surface-alt); }
 .orders-toolbar, .table-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .order-metrics, .orders-toolbar, .order-filters, .orders-table-panel { border-radius: 18px; }
 .segmented { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 2px; background: var(--surface); border: 1px solid var(--divider); border-radius: 18px; }
@@ -303,7 +439,7 @@ watch(columnMode, () => {
 .order-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 12px; background: var(--surface); border-block: 1px solid var(--divider-subtle); }
 .order-search { display: flex; width: 204px; max-width: 100%; height: 32px; align-items: center; gap: 8px; padding: 0 12px; color: var(--on-surface-subtle); border: 1px solid var(--divider); border-radius: 18px; }
 .order-search:focus-within { border-color: var(--order-accent); }
-.order-search input { width: 100%; min-width: 0; padding: 0; color: var(--on-surface); background: transparent; border: 0; outline: 0; font: inherit; font-size: 12px; }
+.order-search input { width: 100%; height: 100%; min-width: 0; padding: 0; color: var(--on-surface); background: transparent; border: 0; outline: 0; font: inherit; font-size: 12px; line-height: 30px; }
 .order-search input::placeholder { color: var(--on-surface-subtle); }
 .reset-button { width: 32px; padding: 0; }
 .filter-count { margin-left: auto; color: var(--on-surface-muted); font-size: 11.5px; white-space: nowrap; }

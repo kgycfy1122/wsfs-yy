@@ -47,7 +47,7 @@ interface AgentResponse {
 const canManage = computed(() =>
   currentUser.value?.role === 'admin' || currentUser.value?.role === 'super_admin',
 )
-type UploadKind = 'product-images' | 'operations' | 'promotion'
+type UploadKind = UploadSession['kind']
 interface ImportSummary {
   rows: number
   readRows: number
@@ -83,9 +83,11 @@ interface UploadGroup {
 }
 let nextUploadTaskId = 0
 const uploadItems = reactive<UploadGroup[]>([
-  { kind: 'product-images', label: '商品主图表上传', tasks: [], running: false, stopRequested: false },
-  { kind: 'operations', label: '运营主表上传', tasks: [], running: false, stopRequested: false },
-  { kind: 'promotion', label: '推广表上传', tasks: [], running: false, stopRequested: false },
+  { kind: 'product-images', label: 'SPU明细上传', tasks: [], running: false, stopRequested: false },
+  { kind: 'operations', label: '参谋数据上传', tasks: [], running: false, stopRequested: false },
+  { kind: 'promotion', label: '推广数据上传', tasks: [], running: false, stopRequested: false },
+  { kind: 'inventory', label: '商品库存上传', tasks: [], running: false, stopRequested: false },
+  { kind: 'jushuitan-sales', label: '聚水潭销售上传', tasks: [], running: false, stopRequested: false },
 ])
 const uploadTasks = computed(() => uploadItems.flatMap((group) => group.tasks))
 const uploadMaxBytes = ref<number | null>(null)
@@ -95,9 +97,8 @@ const uploadControllers = new Map<UploadKind, AbortController>()
 const pendingReviews = ref<UploadReviewSummary[]>([])
 const reconcilingReviews = reactive(new Set<string>())
 const reviewErrors = reactive<Record<string, string>>({})
-const uploadHistory = ref<UploadHistory>({ lastUpload: null, activeUploads: [] })
+const uploadHistory = ref<UploadHistory>({ activeUploads: [] })
 const stoppingUploads = ref(false)
-const undoingUpload = ref(false)
 const uploadActionMessage = ref('')
 const busyReviews = reactive(new Set<string>())
 const hasUploads = computed(() => uploadItems.some((group) => group.running) || uploadHistory.value.activeUploads.length > 0 || busyReviews.size > 0)
@@ -113,7 +114,7 @@ function scheduleUploadPoll() {
 async function refreshUploadState() {
   const result = await apiRequest<{ maxBytes: number, reviews?: UploadReviewSummary[], history?: UploadHistory }>('settings/uploads')
   if (disposed) return
-  uploadHistory.value = result.history || { lastUpload: null, activeUploads: [] }
+  uploadHistory.value = result.history || { activeUploads: [] }
   pendingReviews.value = result.reviews || []
   scheduleUploadPoll()
 }
@@ -135,22 +136,6 @@ async function stopAllUploads() {
     for (const item of uploadTasks.value) item.stopping = false
     uploadActionMessage.value = error instanceof ApiError ? error.message : '停止失败，请重试。'
   } finally { stoppingUploads.value = false; scheduleUploadPoll() }
-}
-
-async function undoLastUpload() {
-  const target = uploadHistory.value.lastUpload
-  if (!target || hasUploads.value || undoingUpload.value) return
-  undoingUpload.value = true
-  uploadActionMessage.value = ''
-  try {
-    const { upload } = await apiRequest<{ upload: UploadSession }>(`settings/uploads/sessions/${target.id}/undo`, { method: 'POST' })
-    uploadActionMessage.value = `${upload.originalName} 已撤回，恢复或移除 ${upload.revertedRows.toLocaleString('zh-CN')} 条${upload.protectedRows ? `，保留 ${upload.protectedRows.toLocaleString('zh-CN')} 条后续已修改或使用的记录` : ''}`
-    const item = uploadTasks.value.find((entry) => entry.importId === upload.id)
-    if (item) { item.message = `${upload.originalName} 已撤回`; item.error = false }
-    await refreshUploadState()
-  } catch (error) {
-    uploadActionMessage.value = error instanceof ApiError ? error.message : '撤回失败，请重试。'
-  } finally { undoingUpload.value = false }
 }
 
 function setReviewBusy(id: string, busy: boolean) {
@@ -193,7 +178,7 @@ async function loadUploadConfig() {
     const result = await apiRequest<{ maxBytes: number, reviews?: UploadReviewSummary[], history?: UploadHistory }>('settings/uploads')
     uploadMaxBytes.value = result.maxBytes
     pendingReviews.value = result.reviews || []
-    uploadHistory.value = result.history || { lastUpload: null, activeUploads: [] }
+    uploadHistory.value = result.history || { activeUploads: [] }
     scheduleUploadPoll()
     for (const review of [...pendingReviews.value]) {
       if (review.kind === 'promotion') await reconcilePromotion(review)
@@ -209,7 +194,7 @@ function setUploadInput(kind: UploadKind, element: unknown) {
 }
 
 async function startUpload(item: UploadTask) {
-  if (!item.file || item.uploading || undoingUpload.value || !canManage.value || uploadMaxBytes.value === null) return
+  if (!item.file || item.uploading || !canManage.value || uploadMaxBytes.value === null) return
   item.error = false
   item.message = ''
   item.progress = 0
@@ -247,7 +232,7 @@ async function startUpload(item: UploadTask) {
     const originalName = result.file?.originalName || item.file.name
     item.fileId = result.file?.id
     item.message = result.imported
-      ? `${originalName} 本次读取 ${result.imported.readRows.toLocaleString('zh-CN')} 行，已上传 ${result.imported.uploadedRows.toLocaleString('zh-CN')}，${item.kind === 'promotion' ? '' : `已更新 ${result.imported.updatedRows.toLocaleString('zh-CN')}，`}重复 ${result.imported.duplicateRows.toLocaleString('zh-CN')}${item.kind === 'operations' && result.imported.skippedRows ? `，已跳过 ${result.imported.skippedRows.toLocaleString('zh-CN')} 行` : ''}${result.review ? `，另有 ${result.review.rows.toLocaleString('zh-CN')} 行待确认` : ''}`
+      ? `${originalName} 本次读取 ${result.imported.readRows.toLocaleString('zh-CN')} 行，已上传 ${result.imported.uploadedRows.toLocaleString('zh-CN')}，${['promotion', 'jushuitan-sales'].includes(item.kind) ? '' : `已更新 ${result.imported.updatedRows.toLocaleString('zh-CN')}，`}重复 ${result.imported.duplicateRows.toLocaleString('zh-CN')}${['operations', 'jushuitan-sales'].includes(item.kind) && result.imported.skippedRows ? `，已跳过 ${result.imported.skippedRows.toLocaleString('zh-CN')} 行` : ''}${result.review ? `，另有 ${result.review.rows.toLocaleString('zh-CN')} 行待确认` : ''}`
       : `${originalName} 上传成功`
     if (result.upload?.status === 'stopped' || result.imported?.stopped) {
       item.message += '（已停止，以上为停止时统计）'
@@ -284,7 +269,7 @@ async function startUpload(item: UploadTask) {
 }
 
 async function runUploadQueue(group: UploadGroup) {
-  if (group.running || disposed || undoingUpload.value || stoppingUploads.value) return
+  if (group.running || disposed || stoppingUploads.value) return
   group.running = true
   group.stopRequested = false
   try {
@@ -308,7 +293,7 @@ async function runUploadQueue(group: UploadGroup) {
 }
 
 function retryUpload(group: UploadGroup, task: UploadTask) {
-  if (group.running || undoingUpload.value || stoppingUploads.value) return
+  if (group.running || stoppingUploads.value) return
   task.state = 'queued'
   task.error = false
   task.message = ''
@@ -319,7 +304,7 @@ function selectUploadFile(item: UploadGroup, event: Event) {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files ?? [])
   input.value = ''
-  if (!files.length || item.running || undoingUpload.value || stoppingUploads.value) return
+  if (!files.length || item.running || stoppingUploads.value) return
   item.tasks = files.map((file) => ({ id: ++nextUploadTaskId, kind: item.kind, label: item.label,
     file, progress: 0, importProgress: null, uploading: false, error: false, message: '', state: 'queued' }))
   void runUploadQueue(item)
@@ -534,14 +519,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class='settings-panel upload-panel' aria-labelledby='uploads-title'>
+  <section id='file-uploads' class='settings-panel upload-panel' aria-labelledby='uploads-title'>
     <div class='settings-heading'>
       <h2 id='uploads-title'>文件上传</h2>
       <span class='upload-formats'>CSV / XLS / XLSX<span v-if='uploadMaxBytes'> · 最大 {{ uploadMaxBytes / 1024 / 1024 }} MB / 文件</span></span>
     </div>
     <div v-if='canManage' class='upload-actions'>
-      <button class='quiet-button' type='button' :disabled='!hasUploads || isStopping || undoingUpload' @click='stopAllUploads'>{{ isStopping ? '正在停止…' : '停止本次上传' }}</button>
-      <button class='quiet-button' type='button' :disabled='!uploadHistory.lastUpload || hasUploads || undoingUpload' :title='uploadHistory.lastUpload?.originalName || "暂无可撤回的上传"' @click='undoLastUpload'>{{ undoingUpload ? '正在撤回…' : '撤回上次上传' }}</button>
+      <button class='quiet-button' type='button' :disabled='!hasUploads || isStopping' @click='stopAllUploads'>{{ isStopping ? '正在停止…' : '停止本次上传' }}</button>
       <span v-if='uploadActionMessage' role='status'>{{ uploadActionMessage }}</span>
     </div>
     <p v-if='!canManage' class='settings-notice'>仅管理员可以上传文件。</p>
@@ -550,8 +534,8 @@ onBeforeUnmount(() => {
     </p>
     <div class='upload-list'>
       <div v-for='item in uploadItems' :key='item.kind' class='upload-row' :aria-busy='item.running'>
-        <input :ref='(element) => setUploadInput(item.kind, element)' class='upload-input' type='file' multiple accept='.csv,.xls,.xlsx' :aria-label='item.label' :disabled='!canManage || uploadMaxBytes === null || item.running || undoingUpload || stoppingUploads' @change='selectUploadFile(item, $event)' />
-        <button class='quiet-button upload-button' type='button' :disabled='!canManage || uploadMaxBytes === null || item.running || undoingUpload || stoppingUploads' @click='uploadInputs.get(item.kind)?.click()'>{{ item.label }}</button>
+        <input :ref='(element) => setUploadInput(item.kind, element)' class='upload-input' type='file' multiple accept='.csv,.xls,.xlsx' :aria-label='item.label' :disabled='!canManage || uploadMaxBytes === null || item.running || stoppingUploads' @change='selectUploadFile(item, $event)' />
+        <button class='quiet-button upload-button' type='button' :disabled='!canManage || uploadMaxBytes === null || item.running || stoppingUploads' @click='uploadInputs.get(item.kind)?.click()'>{{ item.label }}</button>
         <div class='upload-feedback' aria-live='polite'>
           <div v-for='task in item.tasks' :key='task.id' class='upload-file-result'>
             <template v-if='task.uploading'>
@@ -567,7 +551,7 @@ onBeforeUnmount(() => {
             <span v-else-if='task.message' class='upload-result' :class='{ "upload-result-error": task.error }'>
               <span v-if='task.error' class='upload-filename' :title='task.file?.name'>{{ task.file?.name }}</span>
               {{ task.message }}
-              <button v-if='(task.error || task.state === "cancelled") && task.file' class='upload-retry' type='button' :disabled='item.running || undoingUpload || stoppingUploads' :aria-label='`重试 ${task.file.name}`' @click='retryUpload(item, task)'>重试</button>
+              <button v-if='(task.error || task.state === "cancelled") && task.file' class='upload-retry' type='button' :disabled='item.running || stoppingUploads' :aria-label='`重试 ${task.file.name}`' @click='retryUpload(item, task)'>重试</button>
             </span>
           </div>
         </div>
@@ -575,7 +559,7 @@ onBeforeUnmount(() => {
     </div>
     <template v-for='review in pendingReviews' :key='review.id'>
       <div v-if='review.kind === "promotion"' class='settings-notice' :aria-busy='reconcilingReviews.has(review.id)' aria-live='polite'>
-        {{ review.originalName }} · {{ reviewErrors[review.id] || '正在按全部字段校对并补充导入…' }}
+        {{ review.originalName }} · {{ reviewErrors[review.id] || '正在按五字段键更新导入…' }}
         <button v-if='reviewErrors[review.id]' class='upload-retry' type='button' @click='reconcilePromotion(review)'>重试</button>
       </div>
       <UploadDuplicateReview v-else :review='review' @confirmed='reviewConfirmed' @busy='setReviewBusy(review.id, $event)' />

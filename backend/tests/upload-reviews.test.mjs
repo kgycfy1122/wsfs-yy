@@ -17,12 +17,16 @@ config.uploadDirectory = directory
 config.uploadImportBatchRows = 2
 const writes = []
 let commits = 0, rollbacks = 0, fail = false, gate, unblock, onQueryStarted
-database.execute = async (sql, [id]) => sql.includes('upload_imports') ? [[], []] : [[{ role: id === 'member' ? 'operator' : 'admin', is_active: 1 }], []]
+database.execute = async (sql, [id]) => sql.includes('上传导入记录') ? [[], []] : [[{ role: id === 'member' ? 'operator' : 'admin', is_active: 1 }], []]
 database.getConnection = async () => ({
   beginTransaction: async () => {},
-  query: async (sql, [rows]) => {
+  query: async (sql, [rows] = []) => {
+    if (sql.includes('GET_LOCK(')) return [[{ acquired: 1 }], []]
+    if (sql.includes('RELEASE_LOCK(')) return [[{ released: 1 }], []]
+      if (sql.startsWith('UPDATE `库存下单批次`')) return [{ affectedRows: 1 }, []]
     if (gate) { onQueryStarted?.(); await gate }
     if (fail) throw new Error('Simulated failure')
+    if (sql.startsWith('SELECT')) return [[], []]
     writes.push({ sql, rows })
     return [{ affectedRows: rows.length }, []]
   },
@@ -39,7 +43,7 @@ const origin = config.allowedOrigins[0]
 const source = ['2026-11-25', '人群推广', '冬季计划', '1099699999999', 100, 0.2, 2, 4.45, '12.5%', 50, 10, '1%', 500, '2%', 10, 2, 445, '40%', 4, 10, 50000, 100]
 const csv = (headers, rows) => Buffer.from(XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet([headers, ...rows])))
 const promotion = (id = source[3], amount = 100) => source.map((value, c) => c === 3 ? id : c === 4 ? amount : value)
-const image = (id, price = 199) => [id, '2026-11-20;毛衣', '女装>毛衣', price, '上市年份季节：2026年冬季', 'first.jpg']
+const image = (id, value = 199) => [id, '品类'+value, '冬季', '2026-11-20']
 async function legacyPromotion(rows) {
   const file = await saveUploadedFile('promotion', '旧规则记录.csv', csv(promotionHeaders, rows), 'admin')
   const groups = new Map()
@@ -76,35 +80,35 @@ after(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
-test('imports different metrics sharing the same key and automatically skips only fully identical rows', async () => {
+test('promotion HTTP uploads preserve every input row in order without manual confirmation', async () => {
   const before = writes.length
   const result = await upload('promotion', promotionHeaders, [promotion(), promotion('1099699999998'), promotion(source[3], 200), promotion(source[3], 300), promotion()], true)
-  assert.equal(result.imported.rows, 4)
-  assert.equal(result.imported.duplicateRows, 1)
+  assert.equal(result.imported.rows, 5)
+  assert.equal(result.imported.readRows, 5)
   assert.equal(result.review, undefined)
-  assert.deepEqual(writes.slice(before).flatMap((write) => write.rows.map((row) => [row[3], row[4]])), [[source[3], '100.00'], ['1099699999998', '100.00'], [source[3], '200.00'], [source[3], '300.00']])
+  assert.deepEqual(writes.slice(before).flatMap((write) => write.rows.map((row) => [row[3], row[4]])), [[source[3], '100.00'], ['1099699999998', '100.00'], [source[3], '200.00'], [source[3], '300.00'], [source[3], '100.00']])
 })
 
 test('an entirely identical file imports its first row without manual confirmation', async () => {
   const before = writes.length
   const result = await upload('promotion', promotionHeaders, [promotion(), promotion(), promotion()])
-  assert.equal(result.imported.rows, 1)
-  assert.equal(result.imported.duplicateRows, 2)
+  assert.equal(result.imported.rows, 3)
+  assert.equal(result.imported.readRows, 3)
   assert.equal(result.review, undefined)
-  assert.equal(writes.length, before + 1)
+  assert.equal(writes.length, before + 2)
   assert.equal(writes.at(-1).rows[0][4], '100.00')
 })
 
 test('product image duplicates retain both candidate values and import the selected row only', async () => {
-  const baseRow = ['2222222222222', '2026-11-20;毛衣', '女装>毛衣', 199, '上市年份季节：2026年冬季', 'first.jpg']
-  const other = [...baseRow]; other[5] = 'correct.jpg'
+  const baseRow = image('2222222222222')
+  const other = [...baseRow]; other[1] = '正确品类'
   const result = await upload('product-images', productImageHeaders, [baseRow, other])
   assert.equal(result.imported.rows, 0)
   const data = await (await review(result.file)).json()
-  assert.deepEqual(data.group.differentColumns, [6])
+  assert.deepEqual(data.group.differentColumns, [1])
   await confirm(result.file, [{ groupId: data.group.id, rowId: data.group.candidates[1].id }])
-  assert.ok(writes.at(-1).sql.includes('商品主图表'))
-  assert.equal(writes.at(-1).rows[0][6], 'correct.jpg')
+  assert.ok(writes.at(-1).sql.includes('SPU明细'))
+  assert.equal(writes.at(-1).rows[0][1], '正确品类')
 })
 
 test('review data is owned by the uploading admin, validates all choices and keeps unresolved groups', async () => {
@@ -138,7 +142,7 @@ test('paginates a large duplicate group without truncating candidates', async ()
   assert.equal(first.group.candidates.length, 20)
   assert.equal(last.group.candidates.length, 3)
   assert.equal(last.group.totalRows, 23)
-  assert.equal(last.group.candidates.at(-1).values[4], '22.00')
+  assert.equal(last.group.candidates.at(-1).values[1], '品类22')
   assert.equal((await review(result.file, '?group=-1')).status, 400)
 })
 
@@ -161,9 +165,9 @@ test('finds duplicates across worksheets and batch boundaries, still validating 
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([promotionHeaders, promotion(), promotion('7777777777777')]), '第一页')
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([promotionHeaders, promotion(source[3], 200), promotion()]), '第二页')
   const parsed = parsePromotionFile(XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }), '跨表.xlsx')
-  assert.equal(parsed.rows.length, 3)
+  assert.equal(parsed.rows.length, 4)
   assert.equal(parsed.duplicates.length, 0)
-  assert.equal(parsed.duplicateRows, 1)
+  assert.equal(parsed.duplicateRows, undefined)
   const invalid = promotion(source[3], '错误金额')
   assert.throws(() => parsePromotionFile(csv(promotionHeaders, [promotion(), invalid]), '错误.csv'), /有效数值/)
 })
@@ -191,10 +195,10 @@ test('reconciles old promotion reviews using all fields and keeps every differen
   const response = await reconcile(file)
   assert.equal(response.status, 200)
   const result = await response.json()
-  assert.equal(result.imported.rows, 2)
-  assert.equal(result.imported.duplicateRows, 1)
+  assert.equal(result.imported.rows, 3)
+  assert.equal(result.imported.readRows, 3)
   assert.equal(result.review.groups, 0)
-  assert.deepEqual(writes.slice(before).flatMap(w => w.rows.map(r => r[4])), ['100.00', '200.00'])
+  assert.deepEqual(writes.slice(before).flatMap(w => w.rows.map(r => r[4])), ['100.00', '200.00', '100.00'])
   assert.equal((await (await reconcile(file)).json()).imported.rows, 0)
   assert.equal((await confirm(file, [{ groupId: 'r0', rowId: 'r0' }])).status, 400)
 })
@@ -218,7 +222,7 @@ test('a change in any one of the 22 promotion fields prevents full-row deduplica
     return row
   })
   const parsed = parsePromotionFile(csv(promotionHeaders, [source, ...variants, source]), '完整字段.csv')
-  assert.equal(parsed.rows.length, 23)
-  assert.equal(parsed.duplicateRows, 1)
+  assert.equal(parsed.rows.length, 24)
+  assert.equal(parsed.duplicateRows, undefined)
   assert.deepEqual(parsed.duplicates, [])
 })

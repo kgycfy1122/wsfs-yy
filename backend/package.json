@@ -12,8 +12,7 @@
     "import:taobao-selected": "tsx src/import-taobao-selected.ts",
     "import:taobao-source": "tsx src/import-taobao-source.ts",
     "import:taobao-base": "tsx src/import-taobao-base.ts",
-    "import:taobao-images": "tsx src/import-taobao-images.ts",
-    "sync:inventory": "tsx src/sync-jushuitan-inventory.ts"
+    "import:taobao-images": "tsx src/import-taobao-images.ts"
   },
   "dependencies": {
     "argon2": "^0.45.2",

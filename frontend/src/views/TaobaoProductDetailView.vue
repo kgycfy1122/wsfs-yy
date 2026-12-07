@@ -1,5 +1,5 @@
 <script setup lang='ts'>
-import { computed, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRefs, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppDateRange from '../components/AppDateRange.vue'
 import AppSelect from '../components/AppSelect.vue'
@@ -7,15 +7,17 @@ import AppMultiSelect from '../components/AppMultiSelect.vue'
 import AppYearSeasonFilter from '../components/AppYearSeasonFilter.vue'
 import TaobaoDimensionFilter from '../components/TaobaoDimensionFilter.vue'
 import AppVirtualList from '../components/AppVirtualList.vue'
-import { getTaobaoDashboard, getTaobaoProduct, type PromotionRange, type SalesPeriod, type TaobaoProduct, type TaobaoGalleryProduct } from '../api/taobao'
+import { getTaobaoDashboard, getTaobaoProduct, subscribeTaobaoDashboard, type PromotionRange, type SalesPeriod, type TaobaoProduct, type TaobaoGalleryProduct } from '../api/taobao'
+import { createRevisionUpdater } from '../utils/live-cache'
 import { compareTaobaoCategories } from '../utils/taobao-categories'
-import { taobaoPromotionMetrics } from '../utils/taobao-metrics'
+import { taobaoPromotionMetrics, taobaoSalesMetrics } from '../utils/taobao-metrics'
 import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
 import { taobaoPlanFilterOptions as planFilterOptions } from '../utils/taobao-plans'
 import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
 
 import {
-  useTaobaoGalleryState, createTaobaoGalleryState, filterTaobaoGalleryProducts,
+  useTaobaoGalleryState, createTaobaoGalleryState, filterTaobaoGalleryProducts, reconcileTaobaoGalleryCategories,
+  setTaobaoGalleryMetricTab,
   matchesTaobaoOverview, matchesTaobaoGalleryBase, taobaoDetailTab, taobaoDimensionScope,
   hiddenTaobaoCategories as hiddenDisplayCategories,
 } from '../utils/taobao-gallery'
@@ -26,11 +28,14 @@ const { state: galleryState, navigationState: galleryNavigationState } = useTaob
 const yesterdayDiagnosis = useYesterdayDiagnosisDate()
 const {
   galleryMetricTab: metricView, period: salesPeriod, promotionRange, selectedCategories, season, seasonYear,
-  level: levelFilter, arrivalDate, arrivalFrom, arrivalTo, adPlanFilter: planFilter, sortBy, sortOrder,
+  level: levelFilter, arrivalDate, arrivalFrom, arrivalTo, planFilter, sortBy, sortOrder,
   keyword: productQuery, adAdjustments,
 } = toRefs(galleryState)
 const product = shallowRef<TaobaoProduct | null>(null)
 const products = shallowRef<TaobaoGalleryProduct[]>([])
+watch([products, selectedCategories], () => {
+  reconcileTaobaoGalleryCategories(galleryState, products.value)
+}, { immediate: true, flush: 'sync' })
 const loading = ref(true)
 const listLoading = ref(true)
 const errorMessage = ref('')
@@ -93,7 +98,7 @@ const galleryBaseProducts = computed(() => baseProducts.value.filter((item) => {
   const diagnosis = filters.diagnosisTab === 'keyword' ? item.keywordAdjustment : item.crowdAdjustment
   if (filters.diagnosisStatuses.length && !filters.diagnosisStatuses.some((status) => adjustmentMatchesStatus(diagnosis, status))) return false
   if (!withinRange(item.sales[salesPeriod.value].revenue, filters.minSales, filters.maxSales)) return false
-  const promotion = metricView.value === 'sales' ? item.sales[salesPeriod.value].promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend
+  const promotion = metricView.value === 'sales' ? taobaoSalesMetrics(item, galleryState).promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend
   return withinRange(promotion, filters.minPromotion, filters.maxPromotion)
 }))
 const adjustmentCounts = computed(() => Object.fromEntries(adjustmentOptions.map((option) => [
@@ -115,7 +120,7 @@ const salesDimensionFilterCount = computed(() => {
 const dimensionPromotionLabel = computed(() => metricView.value === 'sales' ? '推广花费' : metricView.value === 'crowd' ? '人群花费' : '关键词花费')
 const salesRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((item) => item.sales[salesPeriod.value].revenue)))
 const promotionRangeHint = computed(() => dimensionRangeHint(dimensionScopeProducts.value.map((item) => metricView.value === 'sales'
-  ? item.sales[salesPeriod.value].promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend)))
+  ? taobaoSalesMetrics(item, galleryState).promotionCost : taobaoPromotionMetrics(item, galleryState)[metricView.value].spend)))
 const filteredProducts = computed(() => filterTaobaoGalleryProducts(products.value, galleryState, yesterdayDiagnosis.value))
 
 const activePageUrl = computed(() => {
@@ -203,9 +208,7 @@ function applyDimensionFilters(close: (restoreFocus?: boolean) => void) {
 
 watch(metricView, (next) => { detailTab.value = taobaoDetailTab(next) })
 function switchMetricView(next: 'sales' | 'crowd' | 'keyword') {
-  metricView.value = next
-  adAdjustments.value = []
-  sortBy.value = next === 'sales' ? 'sales' : 'spend'
+  setTaobaoGalleryMetricTab(galleryState, next)
 }
 watch(arrivalDates, (dates) => { if (arrivalDate.value && !dates.includes(arrivalDate.value)) arrivalDate.value = '' })
 
@@ -222,12 +225,26 @@ function selectProduct(recordId: string) {
   void router.push({ name: 'taobao-product-detail', params: { recordId }, state: galleryNavigationState.value })
 }
 
+let cacheRevision = '', detailDisposed = false
+let stopDashboardEvents: (() => void) | undefined
+const liveDashboard = createRevisionUpdater({
+  current: () => cacheRevision,
+  load: signal => getTaobaoDashboard(signal),
+  apply: async data => {
+    products.value = data.products
+    listError.value = ''
+    await loadProduct(true)
+    cacheRevision = data.cacheRevision
+  },
+})
 async function loadProducts() {
   listLoading.value = true
   listError.value = ''
   try {
     const result = await getTaobaoDashboard()
+    if (detailDisposed) return
     products.value = result.products
+    cacheRevision = result.cacheRevision
   } catch (error) {
     listError.value = error instanceof Error ? error.message : '商品列表加载失败。'
   } finally {
@@ -235,15 +252,15 @@ async function loadProducts() {
   }
 }
 
-async function loadProduct() {
+async function loadProduct(quiet = false) {
   const requestId = ++productRequestId
   const recordId = String(route.params.recordId ?? '')
-  loading.value = true
-  errorMessage.value = ''
+  if (!quiet) { loading.value = true; errorMessage.value = '' }
   try {
     const result = await getTaobaoProduct(recordId)
-    if (requestId === productRequestId) product.value = result.product
+    if (requestId === productRequestId) { product.value = result.product; errorMessage.value = '' }
   } catch (error) {
+    if (quiet) throw error
     if (requestId === productRequestId) errorMessage.value = error instanceof Error ? error.message : '商品详情加载失败。'
   } finally {
     if (requestId === productRequestId) loading.value = false
@@ -253,7 +270,17 @@ async function loadProduct() {
 watch(() => String(route.params.recordId ?? ''), () => {
   void loadProduct()
 }, { immediate: true })
-onMounted(() => { void loadProducts() })
+onMounted(() => {
+  void loadProducts().finally(() => {
+    if (!detailDisposed) stopDashboardEvents = subscribeTaobaoDashboard(liveDashboard.notify)
+  })
+})
+onBeforeUnmount(() => {
+  detailDisposed = true
+  productRequestId++
+  stopDashboardEvents?.()
+  liveDashboard.stop()
+})
 </script>
 
 <template>
@@ -285,18 +312,18 @@ onMounted(() => { void loadProducts() })
       <AppYearSeasonFilter v-model:year='seasonYear' v-model:season='season' :years='years' :seasons='seasons' />
       <AppSelect v-model='levelFilter' :options='levelFilterOptions' aria-label='商品等级筛选' />
       <AppSelect v-model='planFilter' :options='planFilterOptions' aria-label='按计划类型筛选' />
-      <AppSelect v-if='galleryState.planFilter' v-model='galleryState.planFilter' :options='planFilterOptions' aria-label='图表计划筛选' />
       <button class='sort-direction' type='button' :aria-label='sortOrder === "desc" ? "当前降序，点击切换升序" : "当前升序，点击切换降序"' :title='sortOrder === "desc" ? "降序" : "升序"' @click='sortOrder = sortOrder === "desc" ? "asc" : "desc"'>{{ sortOrder === 'desc' ? '↓ 降序' : '↑ 升序' }}</button>
-      <div v-if='metricView !== "sales"' class='adjustment-filter' aria-label='推广调整建议'>
+      <div v-if='metricView !== "sales"' class='adjustment-filter' aria-label='推广调整建议' :aria-busy='listLoading'>
         <button v-for='option in adjustmentOptions' :key='option.value' type='button' :aria-pressed='adAdjustments.includes(option.value)' :aria-label='`${option.label}，${adjustmentCounts[option.value]}款商品`' :class='{ active: adAdjustments.includes(option.value) }' :title='`${option.label}：${adjustmentCounts[option.value]}款商品`' @click='adAdjustments = toggleValue(adAdjustments, option.value)'>
           <span aria-hidden='true'>{{ option.value.match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u)?.[0] }}</span>
-          <span class='adjustment-label'>{{ option.label }}</span>
+          <span class='adjustment-label'>{{ option.label.slice(0, 2) }}</span>
+          <span class='adjustment-count'>{{ listLoading || listError ? '—' : adjustmentCounts[option.value] ?? 0 }}</span>
         </button>
       </div>
       </div>
       <div class='filter-trailing'>
-      <AppDateRange v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
-      <AppSelect v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
+      <AppDateRange v-if='metricView === "sales"' v-model:start='arrivalFrom' v-model:end='arrivalTo' label='上新时间' aria-label='按上新时间筛选' />
+      <AppSelect v-if='metricView === "sales"' v-model='arrivalDate' :options='arrivalDateFilterOptions' aria-label='上新日期筛选' />
       <div class='period-switch' role='tablist' aria-label='商品指标周期'>
         <template v-if='galleryState.view === "promotion"'>
           <button v-for='period in promotionPeriods' :key='period.value' type='button' role='tab' :aria-selected='promotionRange === period.value' :class='{ active: promotionRange === period.value }' @click='promotionRange = period.value'>{{ period.label }}</button>
@@ -392,6 +419,7 @@ onMounted(() => { void loadProducts() })
 .adjustment-filter button { display: inline-flex; min-height: 26px; align-items: center; gap: 3px; padding: 0 7px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font-size: 9px; }
 .adjustment-filter button.active { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .adjustment-label { white-space: nowrap; }
+.adjustment-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .product-search { display: flex; width: 160px; height: 28px; flex: 0 1 160px; align-items: center; gap: 7px; padding: 0 9px; background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; }
 .search-glyph { position: relative; width: 12px; height: 12px; flex: 0 0 12px; border: 1px solid var(--on-surface-subtle); border-radius: 50%; }
 .search-glyph::after { position: absolute; right: -4px; bottom: -3px; width: 5px; height: 1px; background: var(--on-surface-subtle); content: ''; transform: rotate(45deg); }

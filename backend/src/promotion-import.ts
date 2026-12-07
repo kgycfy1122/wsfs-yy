@@ -1,11 +1,13 @@
+import { resetInventoryOrderOverrides } from './inventory-order-lifecycle.js'
 import * as XLSX from 'xlsx'
 import { database } from './db.js'
 import { notifyTaobaoSourceChanged } from './taobao-source-events.js'
 import { readSpreadsheetTable } from './spreadsheet-import.js'
 import { UploadValidationError } from './uploads.js'
 import { writeImportBatches, type ImportProgress } from './import-batches.js'
-import { ImportRows, type DuplicateGroup } from './import-duplicates.js'
-import { auditPromotion, promotionSnapshots, type UploadImportControl } from './upload-history.js'
+import type { DuplicateGroup } from './import-duplicates.js'
+import type { UploadImportControl } from './upload-history.js'
+import { promotionRecords } from './import-records.js'
 
 export const promotionHeaders = [
   '日期', '场景名字', '计划名字', '主体ID', '花费', '平均点击花费', '加购成本', '投入产出比',
@@ -13,6 +15,7 @@ export const promotionHeaders = [
   '直接成交笔数', '总成交金额', '成交新客占比', '成交新客数', '成交人数', '展现量', '直接成交金额',
 ] as const
 export const promotionColumns = promotionHeaders.map((header) => header === '主体ID' ? '商品ID' : header)
+export const promotionBusinessKey = (row: Array<string | null>) => JSON.stringify([row[3], row[0], row[1], row[2], row[4]])
 export interface ParsedPromotion {
   rows: Array<Array<string | null>>
   skippedRows: number
@@ -130,8 +133,7 @@ export function isExcelPercentage(format: string): boolean {
 
 export function parsePromotionFile(content: Buffer, filename: string): ParsedPromotion {
   const source = readSpreadsheetTable(content, filename, promotionHeaders)
-  const records = new ImportRows<Array<string | null>>('keep-identical')
-  let index = 0
+  const rows: Array<Array<string | null>> = []
   for (const { values, numberFormats, location } of source.rows) {
     try {
       const row = promotionHeaders.map((field, index): string | null => {
@@ -150,51 +152,53 @@ export function parsePromotionFile(content: Buffer, filename: string): ParsedPro
         const scale = decimalScales[field]
         return scale === undefined ? countValue(value, field) : decimalValue(value, field, scale)
       })
-      records.add([row[3]!, row[0]!, row[1]!, row[2]!], {
-        id: `r${index++}`, location, row,
-        values: row.map((value, column) => {
-          if (value === null || !percentageColumns.has(promotionHeaders[column]!)) return value
-          const [integer, fraction = ''] = value.split('.')
-          return `${integer}${fraction.slice(0, 2)}`.replace(/^(-?)0+(?=\d)/, '$1')
-            + (fraction.slice(2).replace(/0+$/, '') ? '.' + fraction.slice(2).replace(/0+$/, '') : '') + '%'
-        }),
-      })
+      // Preserve order, including A/B/A repeats: the final uploaded row must win.
+      rows.push(row)
     } catch (error) {
       if (error instanceof UploadValidationError) throw new UploadValidationError(`${location}：${error.message}`)
       throw error
     }
   }
-  return { ...records.result(), skippedRows: source.skippedRows }
+  return { rows, duplicates: [], skippedRows: source.skippedRows }
 }
 
 export async function importPromotion(parsed: ParsedPromotion, onProgress?: (progress: ImportProgress) => void, control?: UploadImportControl) {
-  if (!parsed.rows.length && !control) return { table: '推广表' as const, rows: 0, skippedRows: parsed.skippedRows, batches: 0 }
+  if (!parsed.rows.length && !control) return { table: '推广数据' as const, rows: 0, skippedRows: parsed.skippedRows, batches: 0 }
   const connection = await database.getConnection()
   const quote = (column: string) => '`' + column + '`'
-  const sql = `INSERT INTO \`推广表\` (${[...promotionColumns, ...(control ? ['上传批次ID'] : [])].map(quote).join(', ')}) VALUES ? ON DUPLICATE KEY UPDATE \`记录ID\` = \`记录ID\``
-  let batches = 0, processed = 0, uploadedRows = 0, duplicateRows = parsed.duplicateRows ?? 0, stopped = false
+  const sql = `INSERT INTO \`推广数据\` (${promotionColumns.map(quote).join(', ')}) VALUES ? ON DUPLICATE KEY UPDATE `
+    + promotionColumns.slice(5).map(column => `${quote(column)}=VALUES(${quote(column)})`).join(', ')
+  let batches = 0, processed = 0, uploadedRows = 0, updatedRows = 0, duplicateRows = parsed.duplicateRows ?? 0, stopped = false
+  let locked = false
   try {
+    const [locks] = await connection.query<import('mysql2/promise').RowDataPacket[]>("SELECT GET_LOCK(CONCAT('promotion-import:', LEFT(SHA2(DATABASE(),256),32)),30) AS acquired")
+    locked = Number(locks[0]?.acquired) === 1
+    if (!locked) throw new UploadValidationError('推广数据正在导入或维护，请稍后重试。')
     await connection.beginTransaction()
     batches = await writeImportBatches(parsed.rows, async (rows) => {
-      const existing = await promotionSnapshots(connection, rows)
-      const existingRows = new Set(existing.map((row) => JSON.stringify(row)))
+      const existing = await promotionRecords(connection, rows)
+      const existingRows = new Map(existing.map(row => [promotionBusinessKey(row), JSON.stringify(row)]))
       for (const row of rows) {
-        if (existingRows.has(JSON.stringify(row))) duplicateRows++
+        const key = promotionBusinessKey(row), value = JSON.stringify(row)
+        if (existingRows.get(key) === value) duplicateRows++
+        else if (existingRows.has(key)) updatedRows++
         else uploadedRows++
+        existingRows.set(key, value)
       }
-      await connection.query(sql, [control ? rows.map((row) => [...row, control.id]) : rows])
-      if (control) await auditPromotion(connection, control, rows)
+      await connection.query(sql, [rows])
       processed += rows.length
     }, onProgress, control?.shouldStop)
     stopped = control ? await control.shouldStop() : false
     if (control) await control.finish(connection, processed, parsed.rows.length, stopped)
+    if (uploadedRows + updatedRows > 0) await resetInventoryOrderOverrides(connection)
     await connection.commit()
   } catch (error) {
     await connection.rollback()
     throw error
   } finally {
+    if (locked) await connection.query("SELECT RELEASE_LOCK(CONCAT('promotion-import:', LEFT(SHA2(DATABASE(),256),32)))").catch(() => {})
     connection.release()
   }
-  if (uploadedRows > 0) notifyTaobaoSourceChanged()
-  return { table: '推广表' as const, rows: processed, readRows: processed + duplicateRows + parsed.skippedRows, uploadedRows, updatedRows: 0, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
+  if (uploadedRows + updatedRows > 0) notifyTaobaoSourceChanged()
+  return { table: '推广数据' as const, rows: processed, readRows: processed + (parsed.duplicateRows ?? 0) + parsed.skippedRows, uploadedRows, updatedRows, duplicateRows, skippedRows: parsed.skippedRows, batches, ...(stopped ? { stopped: true } : {}) }
 }

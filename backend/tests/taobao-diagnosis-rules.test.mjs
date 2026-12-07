@@ -166,7 +166,7 @@ test('bag1 sales ROI endpoints, daily data-date schedule and separate bag recomm
   assert.equal(diagnoseOnImport(bagOne({ asOf: '2026-12-01' }), first).diagnosedOn, '2026-12-01')
   assert.equal(crowdBagLabel(bagOf(['测款', '新品放量', '动销', '新品主推'])), '钱袋3:新品主推')
   assert.equal(crowdBagLabel(null), null)
-  const bagTwo = evaluateDiagnosis(bagOne({ plans: ['新品放量'], preheatStart: '2026-11-27', launchDate: '2026-12-04', spend: 70, directCarts: 10 }))
+  const bagTwo = evaluateDiagnosis(bagOne({ plans: ['新品放量'], planDataStart: '2026-11-27', preheatStart: '2026-11-27', launchDate: '2026-12-04', spend: 70, directCarts: 10 }))
   assert.equal(bagTwo.status, 'completed')
   assert.equal(bagTwo.message, '近7天花费70元直购成本5.0元中速，预热总加购排名40低质款，建议🚫停止推广')
 })
@@ -206,7 +206,7 @@ test('crowd bag2 shares bag1 diagnostics and only recommends a new bag in the sa
     for (const preheatQuality of ['优质', '潜力', '常规', '一般', '低质']) {
       const base = bagOne({ consumptionDifference: difference, directCartCost, preheatQuality, preheatCarts: 1000 })
       const first = evaluateDiagnosis(base)
-      const second = evaluateDiagnosis({ ...base, plans: ['人群新品放量'] })
+      const second = evaluateDiagnosis({ ...base, planDataStart: '2026-11-01', plans: ['人群新品放量'] })
       assert.equal(second.action, first.action)
       assert.equal(second.message, first.message)
       assert.equal(second.targetBag, null)
@@ -215,7 +215,7 @@ test('crowd bag2 shares bag1 diagnostics and only recommends a new bag in the sa
   for (const [sales, spend, new7Sales, target] of [[3500, 1000, 3500, 4], [4500, 1000, 12000, 3],
     [4000, 1000, 12000, 4], [3000, 1000, 12000, null], [6000, 1000, 3000, null]]) {
     const base = bagOne({ asOf: '2026-12-06', sales, spend, new7Sales })
-    const second = diagnoseOnImport({ ...base, plans: ['人群新品放量'] })
+    const second = diagnoseOnImport({ ...base, planDataStart: '2026-11-01', plans: ['人群新品放量'] })
     assert.equal(second.decision.message, evaluateDiagnosis(base).message)
     assert.equal(second.decision.targetBag, target)
     assert.equal(second.actualBag, 2)

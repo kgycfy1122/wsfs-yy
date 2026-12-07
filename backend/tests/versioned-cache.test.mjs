@@ -127,3 +127,34 @@ test('continually changing sources have bounded retries and never publish mixed 
   assert.equal(state.builds, 4)
   assert.deepEqual(state.stored.data, { value: '1' })
 })
+
+test('only a stable completed generation is announced, and reused cached data is not announced again', async () => {
+  const { state, dependencies } = fixture()
+  const published = []
+  const cache = createVersionedCache({ ...dependencies, onPublished: data => published.push(data.value) })
+  await cache.get(); assert.deepEqual(published, ['1'])
+  await cache.get(); assert.deepEqual(published, ['1'])
+  state.version = '2'
+  state.build = async () => {
+    const value = state.version
+    if (value === '2') state.version = '3'
+    return { value }
+  }
+  await cache.refresh()
+  assert.deepEqual(published, ['1', '3'])
+  state.version = '4'; state.build = async () => { throw new Error('failed aggregate') }
+  await assert.rejects(cache.refresh(), /failed aggregate/)
+  assert.deepEqual(published, ['1', '3'])
+})
+
+test('subscribing to the current snapshot never scans sources or starts an aggregate', async () => {
+  const { state, dependencies } = fixture()
+  let scans = 0
+  const cache = createVersionedCache({ ...dependencies, version: async () => { scans++; return state.version } })
+  assert.equal(await cache.peek(), null)
+  assert.equal(state.builds, 0); assert.equal(scans, 0)
+  state.stored = { version: 'old', data: { value: 'old' } }
+  const restarted = createVersionedCache({ ...dependencies, version: async () => { scans++; return state.version } })
+  assert.deepEqual(await restarted.peek(), { value: 'old' })
+  assert.equal(state.builds, 0); assert.equal(scans, 0)
+})

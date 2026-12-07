@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -34,10 +35,10 @@ test('cooperation sync updates only matched summary fields, is atomic and idempo
     await connection.query('CREATE DATABASE `' + schema + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci')
     created = true
     await connection.query('USE `' + schema + '`')
-    await connection.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY, `人群诊断` LONGTEXT NULL)')
-    await connection.query(await readFile(new URL('../migrations/044_add_summary_cooperation_level.sql', import.meta.url), 'utf8'))
-    await connection.query("INSERT INTO `运营汇总表` (`商品ID`,`人群诊断`,`合作等级`) VALUES ('1','保留原诊断',NULL),('2',NULL,'暂停'),('3',NULL,'次推')")
-    const snapshot = async () => (await connection.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`'))[0]
+    await connection.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY, `人群诊断` LONGTEXT NULL)')
+    await connection.query(await readTestMigration(new URL('../migrations/044_add_summary_cooperation_level.sql', import.meta.url), 'utf8'))
+    await connection.query("INSERT INTO `诊断数据` (`商品ID`,`人群诊断`,`合作等级`) VALUES ('1','保留原诊断',NULL),('2',NULL,'暂停'),('3',NULL,'次推')")
+    const snapshot = async () => (await connection.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`'))[0]
     const original = await snapshot(), rows = [['1', '主推'], ['2', null], ['4', '爆款']]
     const preview = await syncSummaryCooperation(connection, rows)
     assert.equal(preview.matchedProducts, 2)

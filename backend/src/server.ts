@@ -4,15 +4,21 @@ import { database } from './db.js'
 import { redisClient } from './redis.js'
 import { startTaobaoCache } from './taobao-cache.js'
 import { startTaobaoDiagnoses } from './taobao-diagnosis-store.js'
-import { startJushuitanInventorySync } from './jushuitan-inventory-runtime.js'
+import { startInventoryCache } from './inventory-cache.js'
+import { configureDatabasePerformance } from './database-performance.js'
+import { startTaobaoSourceEvents } from './taobao-source-events.js'
+import { closeTaobaoDashboardEvents } from './routes/taobao.js'
 
 async function start() {
   await redisClient.connect()
   await database.query('SELECT 1')
+  await configureDatabasePerformance().catch((error: unknown) => console.error('Database performance settings:', error instanceof Error ? error.message : 'Unknown error'))
   await redisClient.ping()
+  const stopSourceEvents = await startTaobaoSourceEvents()
   const stopTaobaoCache = startTaobaoCache()
-  const stopTaobaoDiagnoses = startTaobaoDiagnoses()
-  const stopInventorySync = startJushuitanInventorySync()
+  // Resume durable historical jobs before processing later statistics dates.
+  const stopTaobaoDiagnoses = config.taobaoDiagnosisEnabled ? startTaobaoDiagnoses() : async () => {}
+  const stopInventoryCache = startInventoryCache()
 
   const server = app.listen(config.apiPort, config.apiHost, () => {
     console.log(`API listening at http://${config.apiHost}:${config.apiPort}`)
@@ -20,11 +26,12 @@ async function start() {
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}; closing API server.`)
-    const inventoryStopped = stopInventorySync()
+    closeTaobaoDashboardEvents()
     server.close(async (error) => {
-      await inventoryStopped
+      await stopSourceEvents()
       await stopTaobaoDiagnoses()
       await stopTaobaoCache()
+      await stopInventoryCache()
       await Promise.allSettled([database.end(), redisClient.quit()])
       process.exitCode = error ? 1 : 0
     })

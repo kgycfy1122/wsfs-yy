@@ -1,14 +1,18 @@
 import express, { Router, type ErrorRequestHandler } from 'express'
+import { performance } from 'node:perf_hooks'
+import { beginOperationsImport } from '../operations-import-workload.js'
 import { config } from '../config.js'
 import { requireAdmin } from '../middleware/admin.js'
 import { requireAllowedOrigin } from '../middleware/origin.js'
 import { discardUploadedFile, isUploadKind, saveUploadedFile, uploadExtensions, UploadValidationError, validateUploadContent, validateUploadName } from '../uploads.js'
-import { importProductImages, parseProductImageFile, productImageColumns } from '../product-image-import.js'
+import { importSpuDetails, parseSpuDetailsFile, spuDetailColumns } from '../spu-details-import.js'
 import { importPromotion, parsePromotionFile } from '../promotion-import.js'
 import { importOperations, parseOperationsFile } from '../operations-import.js'
+import { importInventory, parseInventoryFile } from '../inventory-import.js'
+import { importJushuitanSales, parseJushuitanSalesFile } from '../jushuitan-sales-import.js'
 import type { ImportProgress } from '../import-batches.js'
 import { createUploadReview, getUploadReview, importPendingPromotionReview, listUploadReviews, resolveUploadReview } from '../upload-reviews.js'
-import { beginUploadImport, claimUploadImport, createUploadImport, finishArchivedUpload, getUploadHistory, getUploadImport, stopUploadImports, undoUploadImport, uploadImportView, type UploadImportControl } from '../upload-history.js'
+import { beginUploadImport, claimUploadImport, createUploadImport, finishArchivedUpload, getUploadHistory, getUploadImport, stopUploadImports, uploadImportView, type UploadImportControl } from '../upload-history.js'
 
 const router = Router()
 router.use(requireAdmin)
@@ -21,7 +25,7 @@ router.get('/', async (request, response, next) => {
   try {
     const reviews = await listUploadReviews(String(request.session.userId))
     const history = await getUploadHistory(String(request.session.userId))
-    response.json({ extensions: uploadExtensions, maxBytes: config.uploadMaxBytes, ...(reviews.length ? { reviews } : {}), ...(history.lastUpload || history.activeUploads.length ? { history } : {}) })
+    response.json({ extensions: uploadExtensions, maxBytes: config.uploadMaxBytes, ...(reviews.length ? { reviews } : {}), ...(history.activeUploads.length ? { history } : {}) })
   } catch (error) { next(error) }
 })
 
@@ -39,10 +43,6 @@ router.post('/sessions/stop', requireAllowedOrigin, async (request, response, ne
 
 router.post('/sessions/:id/stop', requireAllowedOrigin, async (request, response, next) => {
   try { response.json(await stopUploadImports(String(request.session.userId), String(request.params.id))) } catch (error) { next(error) }
-})
-
-router.post('/sessions/:id/undo', requireAllowedOrigin, async (request, response, next) => {
-  try { response.json({ upload: await undoUploadImport(String(request.params.id), String(request.session.userId)) }) } catch (error) { next(error) }
 })
 
 router.get('/:kind/:id/review', async (request, response, next) => {
@@ -77,6 +77,18 @@ router.post('/:kind', requireAllowedOrigin, async (request, response, next) => {
   try {
     const originalName = decodeURIComponent(request.get('X-File-Name') || '')
     validateUploadName(originalName)
+    if (request.params.kind === 'operations') {
+      const finish = beginOperationsImport()
+      const started = performance.now()
+      response.once('finish', () => {
+        finish()
+        if (response.locals.operationsTiming) console.info('Operations upload timing:', JSON.stringify({
+          ...response.locals.operationsTiming, totalMs: Math.round(performance.now() - started),
+          tailMs: response.locals.lastOperationsRowAt === undefined ? null : Math.round(performance.now() - response.locals.lastOperationsRowAt),
+        }))
+      })
+      response.once('close', finish)
+    }
     response.locals.uploadName = originalName
     const importId = request.get('X-Upload-Id')
     if (importId) {
@@ -109,12 +121,15 @@ router.post('/:kind', requireAllowedOrigin, async (request, response, next) => {
       return
     }
     validateUploadContent(request.body, validateUploadName(name))
-    const parsed = kind === 'product-images' ? parseProductImageFile(request.body, name) : null
+    const parsed = kind === 'product-images' ? parseSpuDetailsFile(request.body, name) : null
     const promotion = kind === 'promotion' ? parsePromotionFile(request.body, name) : null
     const operations = kind === 'operations' ? parseOperationsFile(request.body, name) : null
+    const inventory = kind === 'inventory' ? parseInventoryFile(request.body, name) : null
+    const jushuitanSales = kind === 'jushuitan-sales' ? parseJushuitanSalesFile(request.body, name) : null
     const file = await saveUploadedFile(kind, name, request.body, String(request.session.userId))
     const streaming = request.get('Accept')?.split(',').some((type) => type.trim().split(';')[0] === 'application/x-ndjson') === true
     const progress = streaming ? (value: ImportProgress) => {
+      if (kind === 'operations' && value.processedRows === value.totalRows) response.locals.lastOperationsRowAt = performance.now()
       if (response.destroyed) {
         if (control) { control.disconnect(); return }
         throw new Error('Upload connection closed')
@@ -131,12 +146,13 @@ router.post('/:kind', requireAllowedOrigin, async (request, response, next) => {
         return
       }
       const review = parsed
-        ? await createUploadReview(file, String(request.session.userId), productImageColumns, parsed.duplicates || [])
+        ? await createUploadReview(file, String(request.session.userId), spuDetailColumns, parsed.duplicates || [])
         : undefined
-      const imported = parsed ? await importProductImages(parsed, progress, control) : promotion ? await importPromotion(promotion, progress, control) : operations ? await importOperations(operations, progress, control) : undefined
+      const imported = parsed ? await importSpuDetails(parsed, progress, control) : promotion ? await importPromotion(promotion, progress, control) : operations ? await importOperations(operations, progress, control) : inventory ? await importInventory(inventory, progress, control) : jushuitanSales ? await importJushuitanSales(jushuitanSales, progress, control) : undefined
       if (!imported && control) await finishArchivedUpload(control)
       const upload = control ? uploadImportView(await getUploadImport(control.id, String(request.session.userId))) : undefined
       const result = { file, imported, ...(review ? { review } : {}), ...(upload ? { upload } : {}) }
+      if (kind === 'operations') response.locals.operationsTiming = { fileId: file.id, rows: imported?.rows }
       if (streaming && response.headersSent) {
         response.end(JSON.stringify({ type: 'complete', result }) + '\n')
       } else response.status(201).json(result)

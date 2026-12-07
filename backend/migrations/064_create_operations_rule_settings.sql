@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS operations_rule_settings (
+  version INT UNSIGNED NOT NULL,
+  rules JSON NOT NULL,
+  updated_by BIGINT UNSIGNED NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

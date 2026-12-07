@@ -1,3 +1,4 @@
+import { readTestMigration } from './current-schema-helpers.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
@@ -41,33 +42,33 @@ test('copies matched ten fields, derives crowd bags on plan changes and preserve
     created = true
     pool = createPool({ host: config.database.host, port: config.database.port, user: config.database.user,
       password: config.database.password, database: schema, charset: 'utf8mb4', connectionLimit: 3 })
-    await pool.query('CREATE TABLE `运营汇总表` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY) ENGINE=InnoDB')
-    await pool.query(await readFile(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url), 'utf8'))
-    await pool.query('INSERT INTO `运营汇总表` (`商品ID`,`关键词钱袋`,`人群钱袋`,`关键词诊断`) VALUES ?', [[
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) NOT NULL PRIMARY KEY) ENGINE=InnoDB')
+    await pool.query(await readTestMigration(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url), 'utf8'))
+    await pool.query('INSERT INTO `诊断数据` (`商品ID`,`关键词钱袋`,`人群钱袋`,`关键词诊断`) VALUES ?', [[
       ['123', '已有关键词钱袋', '已有人群钱袋', '旧诊断'], ['456', null, null, '未匹配商品应保留'],
     ]])
     for (const file of ['045_initialize_crowd_bags.sql', '046_crowd_bag_on_insert.sql', '047_crowd_bag_on_plan_change.sql']) {
-      await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'))
+      await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
     }
     database.getConnection = pool.getConnection.bind(pool)
-    const before = (await pool.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`'))[0]
+    const before = (await pool.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`'))[0]
     const snapshot = source([row('123'), row('789')])
     const preview = await importSummarySource(snapshot, directory, false)
     assert.equal(preview.matchedProductIds, 1)
     assert.equal(preview.unmatchedProductIds, 1)
-    assert.deepEqual((await pool.query('SELECT * FROM `运营汇总表` ORDER BY `商品ID`'))[0], before)
+    assert.deepEqual((await pool.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`'))[0], before)
 
     const applied = await importSummarySource(snapshot, directory, true)
     assert.equal(applied.changedProductIds, 1)
-    const [matched] = await pool.query('SELECT *,CAST(`关键词诊断日` AS CHAR) kd,CAST(`人群诊断日` AS CHAR) cd FROM `运营汇总表` WHERE `商品ID`=?', ['123'])
+    const [matched] = await pool.query('SELECT *,CAST(`关键词诊断日` AS CHAR) kd,CAST(`人群诊断日` AS CHAR) cd FROM `诊断数据` WHERE `商品ID`=?', ['123'])
     assert.equal(matched[0]['关键词计划'], row('123')[1])
     assert.equal(matched[0]['关键词调整'], '💚增加预算')
     assert.equal(matched[0].kd, '2026-11-24')
     assert.equal(matched[0].cd, '2026-11-20')
     assert.equal(matched[0]['关键词钱袋'], '已有关键词钱袋')
     assert.equal(matched[0]['人群钱袋'], '钱袋4:常规动销')
-    assert.deepEqual((await pool.query('SELECT * FROM `运营汇总表` WHERE `商品ID`=?', ['456']))[0][0], before[1])
-    assert.equal((await pool.query('SELECT COUNT(*) total FROM `运营汇总表`'))[0][0].total, 2)
+    assert.deepEqual((await pool.query('SELECT * FROM `诊断数据` WHERE `商品ID`=?', ['456']))[0][0], before[1])
+    assert.equal((await pool.query('SELECT COUNT(*) total FROM `诊断数据`'))[0][0].total, 2)
     assert.deepEqual(JSON.parse(await readFile(join(directory, 'before.json'), 'utf8')), JSON.parse(JSON.stringify(before)))
 
     const changed = source([row('123')]); changed.rows[0][5] = '应回滚的诊断'
@@ -77,7 +78,7 @@ test('copies matched ten fields, derives crowd bags on plan changes and preserve
       const { writeFile } = await import('node:fs/promises')
       await writeFile(join(occupied, 'receipt.json'), 'occupied')
       await assert.rejects(importSummarySource(changed, occupied, true), /EEXIST/)
-      assert.equal((await pool.query('SELECT `关键词诊断` value FROM `运营汇总表` WHERE `商品ID`=?', ['123']))[0][0].value, row('123')[5])
+      assert.equal((await pool.query('SELECT `关键词诊断` value FROM `诊断数据` WHERE `商品ID`=?', ['123']))[0][0].value, row('123')[5])
     } finally { await rm(occupied, { recursive: true, force: true }) }
     assert.equal((await importSummarySource(snapshot, rollbackDirectory, false)).changedProductIds, 0)
   } finally {
