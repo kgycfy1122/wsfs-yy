@@ -53,6 +53,12 @@ test('planning supports Excel date serials, zero counts, full category order and
   assert.equal(parsePlanningFile(XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }), '多表.xlsx').inputs.length, 2)
 })
 
+test('planning file parsing follows the configured category columns', () => {
+  const parsed = parsePlanningFile(csv([['新品类', '赠品', '上新时间', '备注'], [4, 8, '2026-12-08', '测试']]), '自定义品类.csv', ['新品类', '赠品'], ['新品类'])
+  assert.deepEqual(parsed.inputs[0].categoryPlans, { 新品类: '4', 赠品: '8' })
+  assert.equal(parsed.inputs[0].launchTotal, 4)
+})
+
 test('planning rejects invalid dates, duplicate aliases, Excel errors, excessive rows and invalid cell lengths', () => {
   for (const [rows, pattern] of [
     [[['未知列', '其它列'], ['x', 'y']], /表头/],
@@ -84,6 +90,9 @@ test('planning upload appends duplicates, validates before writing, rolls back b
       const directory = new URL('../migrations/', import.meta.url)
       for (const name of (await readdir(directory)).filter(name => /^0(55|56|57|58|59|60|61|62)_/.test(name)).sort()) {
         await pool.query(await readFile(new URL(name, directory), 'utf8'))
+      }
+      for (const migration of ['090_add_enterprise_planning_columns_and_pins.sql', '091_add_enterprise_planning_total_columns.sql']) {
+        for (const statement of (await readFile(new URL('../migrations/' + migration, import.meta.url), 'utf8')).split(';').map(value => value.trim()).filter(Boolean)) await pool.query(statement)
       }
       database.getConnection = pool.getConnection.bind(pool)
       database.query = pool.query.bind(pool)

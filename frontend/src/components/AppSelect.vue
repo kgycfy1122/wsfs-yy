@@ -15,7 +15,8 @@ const props = withDefaults(defineProps<{
   options: SelectOption[]
   size?: 'compact' | 'medium'
   disabled?: boolean
-}>(), { size: 'compact', disabled: false })
+  zIndex?: number
+}>(), { size: 'compact', disabled: false, zIndex: 100 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const attrs = useAttrs()
@@ -61,7 +62,7 @@ function positionPanel() {
   const top = openBelow ? rect.bottom + 6 : rect.top - availableHeight - 6
   panelStyle.value = {
     left: `${left}px`, top: `${Math.max(gutter, top)}px`, width: `${width}px`,
-    maxHeight: `${availableHeight}px`, visibility: 'visible',
+    maxHeight: `${availableHeight}px`, zIndex: props.zIndex, visibility: 'visible',
   }
 }
 

@@ -9,11 +9,11 @@ export class FilterTemplateError extends Error {
 const invalid = (message: string): never => { throw new FilterTemplateError(400, 'INVALID_FILTER_TEMPLATE', message) }
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 const stringFields = ['season', 'seasonYear', 'level', 'arrivalDate', 'arrivalFrom', 'arrivalTo', 'planFilter', 'adPlanFilter', 'keyword', 'minSales', 'maxSales', 'minPromotion', 'maxPromotion'] as const
-const arrayFields = ['selectedCategories', 'adAdjustments', 'spuStatuses', 'cooperations', 'diagnosisStatuses'] as const
+const arrayFields = ['selectedCategories', 'adAdjustments', 'spuStatuses', 'cooperations', 'diagnosisStatuses', 'bagAdjustments'] as const
 const enums = {
   view: ['sales', 'promotion'], galleryMetricTab: ['sales', 'crowd', 'keyword'],
   period: ['d7', 'd30', 'new7', 'new30'], promotionRange: ['yesterday', 'd7', 'd15'],
-  diagnosisTab: ['crowd', 'keyword'], sortOrder: ['asc', 'desc'],
+  diagnosisTab: ['crowd', 'keyword'], bagAdjustmentTab: ['crowd', 'keyword'], sortOrder: ['asc', 'desc'],
 } as const
 const salesSorts = ['rankChange', 'salesChange', 'sales', 'uvValue', 'visitors', 'refundRate', 'promotionCost', 'crowdSpend', 'keywordSpend']
 
@@ -36,12 +36,13 @@ export function parseFilterTemplate(value: unknown): UserFilterTemplate {
     state[key] = item
   }
   for (const key of arrayFields) {
-    const items = source[key]
+    const items = key === 'bagAdjustments' && source[key] === undefined ? [] : source[key]
     if (!Array.isArray(items) || items.length > 100 || items.some(item => typeof item !== 'string' || item.length > 128 || /[\u0000-\u001f\u007f]/.test(item))) return invalid('筛选选项无效或过多。')
     state[key] = items as string[]
   }
+  if ((state.bagAdjustments as string[]).some(item => !['钱袋2', '钱袋3', '钱袋4', '钱袋5'].includes(item))) return invalid('钱袋调整选项无效。')
   for (const [key, choices] of Object.entries(enums)) {
-    const item = source[key]
+    const item = key === 'bagAdjustmentTab' && source[key] === undefined ? 'crowd' : source[key]
     if (typeof item !== 'string' || !(choices as readonly string[]).includes(item)) return invalid('筛选维度或周期无效。')
     state[key] = item
   }

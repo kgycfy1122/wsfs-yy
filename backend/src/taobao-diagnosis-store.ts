@@ -60,7 +60,7 @@ export async function readDiagnosisStates(connection: PoolConnection) {
 
 export async function attachDiagnosisResults(connection: PoolConnection, products: Product[]) {
   const states = await readDiagnosisStates(connection)
-  const [rows] = await connection.query<RowDataPacket[]>(`SELECT ${['商品ID', '合作等级', ...summaryFields.slice(0, 10)].map(quote).join(', ')},
+  const [rows] = await connection.query<RowDataPacket[]>(`SELECT ${['商品ID', ...summaryFields.slice(0, 10)].map(quote).join(', ')},
     CAST(\`关键词诊断日\` AS CHAR) AS keyword_date, CAST(\`人群诊断日\` AS CHAR) AS crowd_date,
     CAST(\`人群入袋日期\` AS CHAR) AS crowd_entered, CAST(\`关键词入袋日期\` AS CHAR) AS keyword_entered,
     CAST(\`人群下次诊断日期\` AS CHAR) AS crowd_due, CAST(\`关键词下次诊断日期\` AS CHAR) AS keyword_due FROM \`诊断数据\``)
@@ -68,8 +68,6 @@ export async function attachDiagnosisResults(connection: PoolConnection, product
   for (const product of products) {
     const crowd = states.get(keyOf(product.id, 'crowd')), keyword = states.get(keyOf(product.id, 'keyword'))
     const row = byId.get(product.id)
-    product.cooperationLevel = typeof row?.['合作等级'] === 'string' ? row['合作等级'].trim() || null : null
-    product.operation.cooperationLevel = product.cooperationLevel
     if (row && (crowd || row['人群计划'] !== null)) product.crowdPlan = row['人群计划'] ?? null
     if (row && (keyword || row['关键词计划'] !== null)) product.keywordPlan = row['关键词计划'] ?? null
     product.crowdDiagnosis = row?.['人群诊断'] ?? null

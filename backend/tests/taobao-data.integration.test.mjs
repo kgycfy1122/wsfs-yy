@@ -33,12 +33,13 @@ test('Taobao sales and promotion calendar sums stay independent of legacy produc
     await connection.query(await readTestMigration(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url), 'utf8'))
     await connection.query(await readTestMigration(new URL('../migrations/044_add_summary_cooperation_level.sql', import.meta.url), 'utf8'))
     await migrateSummaryDiagnosis(connection)
-    await connection.query("INSERT INTO `诊断数据` (`商品ID`,`合作等级`) VALUES ('1','主推'),('3','爆款')")
+    await connection.query("INSERT INTO `诊断数据` (`商品ID`) VALUES ('1'),('3')")
     await connection.query('INSERT INTO `商品信息` (`商品ID`,`上新日期`,`淘宝类目`,`主图`,`一口价`,`季节`) VALUES ?', [[
       ['1', '2026-10-28', '毛衣', 'https://example.com/main.jpg', '199.00', '冬季'],
       ['3', '2026-01-01', '半身裙', 'https://example.com/orphan.jpg', '100.00', '春季'],
     ]])
     await connection.query("INSERT INTO `运营商品信息` (`商品ID`,`货号`,`上新日期`,`季节`,`图片`,`淘宝类目`,`SPU运营状态`,`一口价`) VALUES ('1','GALLERY-1','2026-10-28','冬季','https://example.com/gallery.jpg','毛衣','主推',199),('2',NULL,NULL,NULL,NULL,NULL,NULL,NULL)")
+    await connection.query("UPDATE `运营商品信息` SET `合作级别`='次推' WHERE `商品ID`='1'")
     await connection.query('INSERT INTO `参谋数据` (`商品ID`,`统计日期`,`商品名称`,`货号`,`支付金额`,`支付件数`,`商品访客数`,`商品加购件数`,`支付买家数`,`成功退款金额`) VALUES ?', [[
       ['1','2026-10-27','旧名称','A',1000,10,100,10,10,0],
       ['1','2026-10-28','旧名称','A',300,3,30,3,3,0],
@@ -108,15 +109,16 @@ test('Taobao sales and promotion calendar sums stay independent of legacy produc
       assert.equal(first.products.find((product) => product.id === '1').imageUrl, 'https://example.com/gallery.jpg')
       assert.equal(first.products.find((product) => product.id === '1').spuOperationStatus, '主推')
       assert.equal(first.products.find((product) => product.id === '2').productNo, null)
-      assert.equal(first.products.find((product) => product.id === '1').cooperationLevel, '主推')
-      assert.equal(first.products.find((product) => product.id === '1').operation.cooperationLevel, '主推')
+      assert.equal(first.products.find((product) => product.id === '1').cooperationLevel, '次推')
+      assert.equal(first.products.find((product) => product.id === '1').operation.cooperationLevel, '次推')
       assert.equal(first.products.find((product) => product.id === '2').cooperationLevel, null)
       assert.equal(first.products.some((product) => product.id === '3'), false)
-      await connection.query("UPDATE `诊断数据` SET `合作等级`='次推' WHERE `商品ID`='1'")
+      assert.equal((await connection.query("SHOW COLUMNS FROM `诊断数据` LIKE '合作等级'"))[0].length, 0)
+      await connection.query("UPDATE `运营商品信息` SET `合作级别`='主推' WHERE `商品ID`='1'")
       assert.deepEqual(await read(), first)
       await taobaoCache.refresh()
       const cooperationChanged = await read()
-      assert.equal(cooperationChanged.products.find((product) => product.id === '1').cooperationLevel, '次推')
+      assert.equal(cooperationChanged.products.find((product) => product.id === '1').cooperationLevel, '主推')
       await connection.query("UPDATE `参谋数据` SET `支付金额`=201,`更新时间`='2030-01-01 00:00:00' WHERE `商品ID`='1' AND `统计日期`='2026-11-26'")
       assert.deepEqual(await read(), cooperationChanged)
       await taobaoCache.refresh()

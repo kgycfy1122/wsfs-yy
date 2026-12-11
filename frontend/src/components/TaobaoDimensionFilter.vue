@@ -1,6 +1,6 @@
 <script setup lang='ts'>
 import AppFilterDropdown from './AppFilterDropdown.vue'
-import { toggleValue, type DimensionFilterDraft } from '../utils/taobao-filters'
+import { bagAdjustmentOptions, toggleValue, type DimensionFilterDraft } from '../utils/taobao-filters'
 
 defineProps<{
   dimensionDraft: DimensionFilterDraft
@@ -12,6 +12,7 @@ defineProps<{
   cooperationCounts: Record<string, number>
   diagnosisOptions: Array<{ value: string; label: string; icon: string }>
   diagnosisCounts: Record<string, number>
+  bagAdjustmentCounts: Record<string, number>
   dimensionError: string
 }>()
 const emit = defineEmits<{
@@ -47,8 +48,8 @@ const emit = defineEmits<{
                 <button v-for='option in [{ value: "__none__", label: "空" }, { value: "部分淘汰", label: "部分淘汰" }, { value: "淘汰款", label: "淘汰" }]' :key='option.value' type='button' :aria-pressed='dimensionDraft.spuStatuses.includes(option.value)' :class='{ active: dimensionDraft.spuStatuses.includes(option.value) }' @click='dimensionDraft.spuStatuses = toggleValue(dimensionDraft.spuStatuses, option.value)'>{{ option.label }}</button>
               </div>
             </div>
-            <div class='filter-choice-group' role='group' aria-label='媒介合作'>
-              <div class='filter-section-heading'><span>媒介合作</span></div>
+            <div class='filter-choice-group' role='group' aria-label='合作级别'>
+              <div class='filter-section-heading'><span>合作级别</span></div>
               <div class='filter-choice-list'>
                 <button v-for='option in cooperationOptions' :key='option.value' type='button' :aria-pressed='dimensionDraft.cooperations.includes(option.value)' :class='{ active: dimensionDraft.cooperations.includes(option.value) }' @click='dimensionDraft.cooperations = toggleValue(dimensionDraft.cooperations, option.value)'>
                   <span>{{ option.label }}</span><span class='filter-choice-count'>{{ cooperationCounts[option.value] }}</span>
@@ -65,6 +66,19 @@ const emit = defineEmits<{
               <div class='filter-choice-list'>
                 <button v-for='option in diagnosisOptions' :key='option.value' type='button' :aria-pressed='dimensionDraft.diagnosisStatuses.includes(option.value)' :class='{ active: dimensionDraft.diagnosisStatuses.includes(option.value) }' @click='dimensionDraft.diagnosisStatuses = toggleValue(dimensionDraft.diagnosisStatuses, option.value)'>
                   <span aria-hidden='true'>{{ option.icon }}</span><span>{{ option.label }}</span><span class='filter-choice-count'>{{ diagnosisCounts[option.value] }}</span>
+                </button>
+              </div>
+            </div>
+            <div class='filter-choice-group' role='group' aria-label='钱袋调整'>
+              <div class='filter-section-heading'>
+                <span>钱袋调整</span>
+                <div class='diagnosis-switch' role='tablist' aria-label='钱袋调整渠道'>
+                  <button v-for='option in [{ value: "crowd", label: "人群" }, { value: "keyword", label: "关键词" }]' :key='option.value' type='button' role='tab' :aria-selected='dimensionDraft.bagAdjustmentTab === option.value' :class='{ active: dimensionDraft.bagAdjustmentTab === option.value }' @click='dimensionDraft.bagAdjustmentTab = option.value as "crowd" | "keyword"'>{{ option.label }}</button>
+                </div>
+              </div>
+              <div class='filter-choice-list'>
+                <button v-for='option in bagAdjustmentOptions' :key='option.value' type='button' :aria-pressed='dimensionDraft.bagAdjustments.includes(option.value)' :class='{ active: dimensionDraft.bagAdjustments.includes(option.value) }' @click='dimensionDraft.bagAdjustments = toggleValue(dimensionDraft.bagAdjustments, option.value)'>
+                  <span>{{ option.label }}</span><span class='filter-choice-count'>{{ bagAdjustmentCounts[option.value] }}</span>
                 </button>
               </div>
             </div>
@@ -90,9 +104,10 @@ const emit = defineEmits<{
 .filter-choice-group { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--divider-subtle); }
 .filter-choice-list, .diagnosis-switch { display: flex; flex-wrap: wrap; gap: 4px; }
 .filter-choice-list button, .diagnosis-switch button { display: inline-flex; min-height: 22px; align-items: center; gap: 3px; padding: 0 7px; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 999px; cursor: pointer; font: inherit; font-size: 10px; white-space: nowrap; }
+.filter-choice-list button { align-items: baseline; line-height: 20px; }
 .filter-choice-list button:hover { color: var(--on-surface); background: var(--surface-alt); }
 .filter-choice-list button.active { color: var(--on-secondary-soft); background: var(--secondary-soft); border-color: var(--primary); }
-.filter-choice-count { color: var(--on-surface-subtle); font-size: 9px; font-variant-numeric: tabular-nums; }
+.filter-choice-count { color: var(--on-surface-subtle); font-size: inherit; line-height: inherit; font-variant-numeric: tabular-nums; }
 .diagnosis-switch { padding: 2px; background: var(--surface-alt); border-radius: 999px; }
 .diagnosis-switch button { min-height: 20px; padding-inline: 8px; border-color: transparent; background: transparent; }
 .diagnosis-switch button.active { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }

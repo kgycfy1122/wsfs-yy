@@ -36,6 +36,22 @@ test('template validation and idempotent import preserve existing names and cont
   assert.throws(() => addUserTemplate(merged, { ...two, state: { ...two.state, keyword: 'different' } }, true))
 })
 
+test('bag adjustment templates preserve both channels and remain compatible with older templates', () => {
+  const legacy = parseFilterTemplate(template())
+  assert.deepEqual(legacy.state.bagAdjustments, [])
+  assert.equal(legacy.state.bagAdjustmentTab, 'crowd')
+  for (const channel of ['crowd', 'keyword']) {
+    const parsed = parseFilterTemplate(template('钱袋筛选', { bagAdjustments: ['钱袋2', '钱袋5'], bagAdjustmentTab: channel }))
+    assert.deepEqual(parseFilterTemplate(parsed), parsed)
+    assert.deepEqual(parsed.state.bagAdjustments, ['钱袋2', '钱袋5'])
+    assert.equal(parsed.state.bagAdjustmentTab, channel)
+    assert.deepEqual(parsed.state.cooperations, ['主推'])
+  }
+  assert.throws(() => parseFilterTemplate(template('无效', { bagAdjustments: ['钱袋20'] })))
+  assert.throws(() => parseFilterTemplate(template('无效', { bagAdjustments: null })))
+  assert.throws(() => parseFilterTemplate(template('无效', { bagAdjustmentTab: 'sales' })))
+})
+
 test('user JSON storage, account isolation, origin checks and concurrent edits in isolated MySQL', { skip: process.env.RUN_MYSQL_TEMPLATE_TESTS !== '1' }, async () => {
   const schema = 'operations_template_test_' + randomUUID().replaceAll('-', '')
   const original = { query: database.query, execute: database.execute, getConnection: database.getConnection }
@@ -57,13 +73,15 @@ test('user JSON storage, account isolation, origin checks and concurrent edits i
     const send = (body, user = '1', origin = config.allowedOrigins[0]) => fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': user, origin }, body: JSON.stringify(body) })
     const del = (id, user = '1') => fetch(base + '/' + id, { method: 'DELETE', headers: { 'x-test-user': user, origin: config.allowedOrigins[0] } })
     assert.equal((await get('')).status, 401); assert.equal((await get('3')).status, 401)
-    const first = template('常用筛选')
+    const first = template('常用筛选', { bagAdjustmentTab: 'keyword', bagAdjustments: ['钱袋2', '钱袋4'] })
     assert.equal((await send({ template: first }, '1', 'https://untrusted.example')).status, 403)
     assert.equal((await send({ template: first, userId: '2' })).status, 400)
     assert.equal((await send({ template: template('无效', { minSales: '-1' }) })).status, 400)
     assert.deepEqual(await (await get()).json(), { templates: [] })
     assert.equal((await send({ template: first })).status, 200)
     assert.equal((await (await get()).json()).templates.length, 1)
+    assert.deepEqual((await (await get()).json()).templates[0].state.bagAdjustments, ['钱袋2', '钱袋4'])
+    assert.equal((await (await get()).json()).templates[0].state.bagAdjustmentTab, 'keyword')
     assert.equal((await (await get('2', '?userId=1')).json()).templates.length, 0)
     assert.equal((await send({ template: first })).status, 200, 'retrying an acknowledged save is idempotent')
     const [a, b] = await Promise.all([send({ template: template('电脑A') }), send({ template: template('电脑B') })])

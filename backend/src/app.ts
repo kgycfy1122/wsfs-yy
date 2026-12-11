@@ -14,6 +14,7 @@ import usersRouter from './routes/users.js'
 import userFilterTemplatesRouter from './routes/user-filter-templates.js'
 import inventoryRouter from './routes/inventory.js'
 import enterprisePlanningRouter from './routes/enterprise-planning.js'
+import inventoryFetchRouter from './routes/inventory-fetch.js'
 import { redisClient } from './redis.js'
 import { sessionCookieName, sessionCookieOptions } from './session.js'
 
@@ -60,6 +61,7 @@ app.use('/api/assistant', assistantRouter)
 app.use('/api/taobao/rules', taobaoRulesRouter)
 app.use('/api/taobao', taobaoRouter)
 app.use('/api/settings/uploads', uploadsRouter)
+app.use('/api/settings/inventory-fetch', inventoryFetchRouter)
 app.use('/api/users', usersRouter)
 app.use('/api/me/taobao-filter-templates', userFilterTemplatesRouter)
 app.use('/api/inventory', inventoryRouter)

@@ -22,12 +22,14 @@ const aliases: Record<string, string> = {
 const blank = (value: unknown) => value == null || ['', '-', '--', '—'].includes(String(value).trim())
 const text = (value: unknown) => blank(value) ? '' : String(value).trim()
 
-export function parsePlanningFile(content: Buffer, filename: string) {
-  const source = readSpreadsheetTable(content, filename, [], { optionalHeaders: planningFileHeaders, aliases, minimumMatches: 2, maxRows: 5000 })
+export function parsePlanningFile(content: Buffer, filename: string, categories: readonly string[] = categoryOrder, totalCategories: readonly string[] = categories) {
+  const headers = ['预热时间', '上新时间', '上新总量', '核心季节', '营销重点', '备注', ...categories,
+    '趋势&需求(上装)', '趋势&需求(下装)', '趋势&需求(外套)', '趋势备注']
+  const source = readSpreadsheetTable(content, filename, [], { optionalHeaders: headers, aliases, minimumMatches: 2, maxRows: 5000 })
   const inputs: PlanInput[] = []
   let emptyRows = source.skippedRows
   for (const row of source.rows) {
-    const at = (name: string) => planningFileHeaders.indexOf(name)
+    const at = (name: string) => headers.indexOf(name)
     const cell = (name: string) => row.values[at(name)]
     const value = (name: string) => text(cell(name))
     const date = (name: string) => {
@@ -41,9 +43,9 @@ export function parsePlanningFile(content: Buffer, filename: string) {
         .flatMap(part => /^[春夏秋冬]{2,4}$/.test(part) ? [...part].map(char => char + '季') : [part.length === 1 ? part + '季' : part])
       const input = parsePlan({ warmupOverride: date('预热时间'), launchDate: date('上新时间'), seasons: [...new Set(selected)],
         marketingFocus: value('营销重点'), notes: value('备注'),
-        categoryPlans: Object.fromEntries(categoryOrder.map(name => [name, value(name)])),
+        categoryPlans: Object.fromEntries(categories.map(name => [name, value(name)])),
         trendDemands: { tops: value('趋势&需求(上装)'), bottoms: value('趋势&需求(下装)'), outerwear: value('趋势&需求(外套)') },
-        trendNotes: value('趋势备注') })
+        trendNotes: value('趋势备注') }, categories, totalCategories)
       if (!input.launchDate && !input.warmupOverride && !input.seasons.length && !input.marketingFocus && !input.notes
         && !Object.keys(input.categoryPlans).length && !Object.values(input.trendDemands).some(Boolean) && !input.trendNotes) { emptyRows++; continue }
       inputs.push(input)

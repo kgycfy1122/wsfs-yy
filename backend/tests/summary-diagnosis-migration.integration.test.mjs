@@ -49,7 +49,9 @@ test('legacy tasks and snapshots migrate into product summaries without changing
     assert.equal(tables.length, 0)
     const [after] = await pool.query('SELECT * FROM `诊断数据` ORDER BY `商品ID`')
     for (const [index, row] of after.entries()) {
-      assert.deepEqual(Object.fromEntries(Object.keys(before[index]).map(key => [key, row[key]])), { ...before[index] })
+      const { 合作等级, ...retained } = before[index]
+      assert.deepEqual(Object.fromEntries(Object.keys(retained).map(key => [key, row[key]])), retained)
+      assert.equal('合作等级' in row, false)
       assert.equal(row['诊断任务记录'].length, 4)
       assert.equal(row['诊断任务记录'].find(job => job.id === ids[2]).error_message, '原失败原因')
     }

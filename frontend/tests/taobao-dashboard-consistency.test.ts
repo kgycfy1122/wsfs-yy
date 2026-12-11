@@ -36,6 +36,27 @@ test('A1 refund formula stays unchanged as requested, including zero-sales exclu
   assert.equal(headline(zero.result, '退货率'), '0.0%')
 })
 
+test('maintained cooperation is shared by the card and sales/promotion filters, with empty values kept separate', () => {
+  const rows = products()
+  rows[0]!.cooperationLevel = '主推'
+  const { result, state } = dashboardCalculations(rows, { cooperations: ['主推'] })
+  assert.deepEqual(result.filteredProducts.value.map((p: TaobaoGalleryProduct) => p.id), ['one'])
+  assert.deepEqual(result.overviewProducts.value.map((p: TaobaoGalleryProduct) => p.id), ['one'])
+  result.switchView('promotion')
+  assert.deepEqual(result.filteredProducts.value.map((p: TaobaoGalleryProduct) => p.id), ['one'])
+  state.cooperations = ['__none__']
+  assert.deepEqual(result.filteredProducts.value.map((p: TaobaoGalleryProduct) => p.id), ['two'])
+  const source = readFileSync(new URL('../src/components/TaobaoProductCard.vue', import.meta.url), 'utf8')
+  const block = source.slice(source.indexOf('const facts ='), source.indexOf('const salesHero ='))
+  const facts = new Function('computed', 'props', 'shortDate', 'signed', 'tone', 'percent', block + '\nreturn facts;')(
+    computed, { product: rows[0] }, (v: unknown) => v, (v: unknown) => v, () => '', (v: unknown) => v)
+  assert.equal(facts.value.find((row: any) => row.label === '合作等级').value, '主推')
+  rows[0]!.cooperationLevel = null
+  const empty = new Function('computed', 'props', 'shortDate', 'signed', 'tone', 'percent', block + '\nreturn facts;')(
+    computed, { product: rows[0] }, (v: unknown) => v, (v: unknown) => v, () => '', (v: unknown) => v)
+  assert.equal(empty.value.find((row: any) => row.label === '合作等级').value, '—')
+})
+
 test('A2 raw selected plans drive KPI, season, gallery, CPC and both channels together', () => {
   const { state, result } = dashboardCalculations(products(), { view: 'promotion', galleryMetricTab: 'crowd', promotionRange: 'yesterday' })
   result.selectPlan('crowd|主推')

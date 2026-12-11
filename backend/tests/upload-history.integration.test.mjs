@@ -9,7 +9,7 @@ import { createPool } from 'mysql2/promise'
 import { database } from '../dist/db.js'
 import { redisClient } from '../dist/redis.js'
 import { config } from '../dist/config.js'
-import { beginUploadImport, claimUploadImport, createUploadImport, finishArchivedUpload, getUploadImport, getUploadHistory, stopUploadImports } from '../dist/upload-history.js'
+import { beginUploadImport, claimUploadImport, createUploadImport, finishArchivedUpload, getUploadImport, getUploadHistory, recoverInterruptedUploadImports, stopUploadImports } from '../dist/upload-history.js'
 import { importPromotion, parsePromotionFile, promotionHeaders } from '../dist/promotion-import.js'
 import { importProductImages, parseProductImageFile, productImageHeaders } from '../dist/product-image-import.js'
 import { importOperations, parseOperationsFile, operationsHeaders } from '../dist/operations-import.js'
@@ -62,6 +62,44 @@ test('uploads and stopping work without a rollback journal in an isolated MySQL 
       return { job, control, file, owner }
     }
     const count = async (table) => (await pool.query('SELECT COUNT(*) total FROM ' + q(table)))[0][0].total
+
+    await t.test('startup closes interrupted sessions without replaying them or changing committed history', async () => {
+      const owner = 'startup-recovery-owner'
+      const oldFinish = '2026-11-25 12:00:00.000'
+      const fixtures = [
+        { status: 'uploading', expected: 'failed' },
+        { status: 'receiving', expected: 'failed' },
+        { status: 'processing', expected: 'failed', archived: true },
+        { status: 'processing', expected: 'stopped', stopRequested: true },
+        { status: 'stopping', expected: 'stopped', stopRequested: true, archived: true },
+        { status: 'processing', expected: 'stopped', finished: true, archived: true, processed: 12 },
+        { status: 'completed', expected: 'completed', finished: true, archived: true, processed: 12 },
+        { status: 'stopped', expected: 'stopped', finished: true },
+        { status: 'failed', expected: 'failed', finished: true },
+      ]
+      const terminal = new Set(['completed', 'stopped', 'failed'])
+      for (const fixture of fixtures) {
+        fixture.id = randomUUID()
+        fixture.fileId = fixture.archived ? randomUUID() : null
+        await pool.execute('INSERT INTO 上传导入记录 (id, user_id, kind, original_name, status, stop_requested, file_id, processed_rows, total_rows, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [fixture.id, owner, 'operations', 'startup.csv', fixture.status, fixture.stopRequested ?? false, fixture.fileId, fixture.processed ?? 0, fixture.processed ?? 0, fixture.finished ? oldFinish : null])
+      }
+      const committedFinish = (await getUploadImport(fixtures[6].id, owner)).finished_at
+      assert.equal((await getUploadHistory(owner)).activeUploads.length, 6)
+      assert.equal(await recoverInterruptedUploadImports(), 6)
+      assert.equal(await recoverInterruptedUploadImports(), 0)
+      assert.deepEqual(await getUploadHistory(owner), { activeUploads: [] })
+      for (const fixture of fixtures) {
+        const job = await getUploadImport(fixture.id, owner)
+        assert.equal(job.status, fixture.expected)
+        assert.equal(job.file_id, fixture.fileId)
+        assert.equal(job.processed_rows, fixture.processed ?? 0)
+        assert.equal(job.total_rows, fixture.processed ?? 0)
+        if (terminal.has(fixture.status)) assert.deepEqual(job.finished_at, committedFinish)
+        else assert.ok(job.finished_at > committedFinish)
+      }
+      assert.equal(await count('参谋数据'), 0)
+    })
 
     await t.test('stop commits the processed prefix without recording rollback snapshots', async () => {
       const body = content(promotionHeaders, Array.from({ length: 501 }, (_, i) => promotion(String(1100000000000 + i))))

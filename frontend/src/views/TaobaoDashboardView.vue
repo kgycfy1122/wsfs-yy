@@ -17,11 +17,11 @@ import { compareTaobaoCategories } from '../utils/taobao-categories'
 import { taobaoLaunchDateRequired, taobaoPromotionMetrics, taobaoSalesMetrics } from '../utils/taobao-metrics'
 import { matchesTaobaoPromotionPlan, taobaoPromotionPlanPoints, taobaoPromotionWindow } from '../utils/taobao-promotion-plans'
 import { matchesYesterdayAdjustment, useYesterdayDiagnosisDate } from '../utils/taobao-diagnosis-date'
-import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, spuStatusValue, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
+import { adjustmentOptions, cooperationOptions, diagnosisOptions, emptyDimensionFilters, toggleValue, adjustmentMatchesStatus, withinRange, dimensionRangeHint, taobaoSortOptions, type DimensionFilterDraft } from '../utils/taobao-filters'
 import { taobaoPlanFilterOptions as adPlanFilterOptions } from '../utils/taobao-plans'
 import {
   useTaobaoGalleryState, filterTaobaoGalleryProducts, taobaoDimensionScope, reconcileTaobaoGalleryCategories,
-  matchesTaobaoOverview, setTaobaoDashboardView, setTaobaoGalleryMetricTab,
+  matchesTaobaoOverview, matchesTaobaoDimensions, taobaoBagAdjustmentCounts, setTaobaoDashboardView, setTaobaoGalleryMetricTab,
   hiddenTaobaoCategories as hiddenDisplayCategories,
 } from '../utils/taobao-gallery'
 
@@ -34,6 +34,7 @@ const {
   view, galleryMetricTab, period, promotionRange, selectedCategories, season, seasonYear, level,
   arrivalDate, arrivalFrom, arrivalTo, planFilter, adPlanFilter, adAdjustments, cooperations,
   spuStatuses, diagnosisTab, diagnosisStatuses, keyword, minSales, maxSales, minPromotion, maxPromotion,
+  bagAdjustmentTab, bagAdjustments,
   sortBy, sortOrder,
 } = toRefs(galleryState)
 const dimensionDraft = reactive<DimensionFilterDraft>(emptyDimensionFilters())
@@ -105,6 +106,7 @@ const salesDimensionFilterCount = computed(() => [
   spuStatuses.value.length > 0,
   cooperations.value.length > 0,
   diagnosisStatuses.value.length > 0,
+  bagAdjustments.value.length > 0,
 ].filter(Boolean).length)
 const categoryFilterLabel = computed(() => {
   if (selectedCategories.value.length === 0) return '类目'
@@ -115,15 +117,7 @@ const periodLabel = computed(() => periodOptions.find((option) => option.value =
 const promotionRangeLabel = computed(() => promotionOptions.find((option) => option.value === promotionRange.value)?.label ?? '')
 const awaitingLaunchDate = computed(() => taobaoLaunchDateRequired(galleryState))
 const overviewFilterProducts = computed(() => products.value.filter(product => matchesTaobaoOverview(product, galleryState, false)))
-const overviewDimensionProducts = computed(() => overviewFilterProducts.value.filter((product) => {
-  if (cooperations.value.length && !cooperations.value.includes(product.cooperationLevel?.trim() || '__none__')) return false
-  if (spuStatuses.value.length && !spuStatuses.value.includes(spuStatusValue(product.spuOperationStatus))) return false
-  if (diagnosisStatuses.value.length) {
-    const adjustment = diagnosisTab.value === 'keyword' ? product.keywordAdjustment : product.crowdAdjustment
-    if (!diagnosisStatuses.value.some((status) => adjustmentMatchesStatus(adjustment, status))) return false
-  }
-  return true
-}))
+const overviewDimensionProducts = computed(() => overviewFilterProducts.value.filter(product => matchesTaobaoDimensions(product, galleryState)))
 const overviewProducts = computed(() => overviewDimensionProducts.value.filter(product => matchesTaobaoPromotionPlan(product, planFilter.value, view.value === 'sales' ? period.value : promotionRange.value)))
 
 const dimensionScopeProducts = computed(() => taobaoDimensionScope(products.value, galleryState, yesterdayDiagnosis.value))
@@ -131,6 +125,7 @@ const cooperationCounts = computed(() => Object.fromEntries(cooperationOptions.m
   option.value,
   dimensionScopeProducts.value.filter((product) => (product.cooperationLevel?.trim() || '__none__') === option.value).length,
 ])))
+const bagAdjustmentCounts = computed(() => taobaoBagAdjustmentCounts(dimensionScopeProducts.value, dimensionDraft.bagAdjustmentTab))
 const diagnosisCounts = computed(() => Object.fromEntries(diagnosisOptions.map((option) => [
   option.value,
   dimensionScopeProducts.value.filter((product) => adjustmentMatchesStatus(
@@ -359,6 +354,7 @@ function editDimensionFilters() {
     minPromotion: minPromotion.value, maxPromotion: maxPromotion.value,
     spuStatuses: [...spuStatuses.value], cooperations: [...cooperations.value],
     diagnosisTab: diagnosisTab.value, diagnosisStatuses: [...diagnosisStatuses.value],
+    bagAdjustmentTab: bagAdjustmentTab.value, bagAdjustments: [...bagAdjustments.value],
   })
   dimensionError.value = ''
 }
@@ -388,6 +384,8 @@ function applyDimensionFilters(close: (restoreFocus?: boolean) => void) {
   cooperations.value = [...dimensionDraft.cooperations]
   diagnosisTab.value = dimensionDraft.diagnosisTab
   diagnosisStatuses.value = [...dimensionDraft.diagnosisStatuses]
+  bagAdjustmentTab.value = dimensionDraft.bagAdjustmentTab
+  bagAdjustments.value = [...dimensionDraft.bagAdjustments]
   close(true)
 }
 function resetFilters() {
@@ -405,6 +403,8 @@ function resetFilters() {
   spuStatuses.value = []
   diagnosisStatuses.value = []
   diagnosisTab.value = 'crowd'
+  bagAdjustmentTab.value = 'crowd'
+  bagAdjustments.value = []
   keyword.value = ''
   minSales.value = ''
   maxSales.value = ''
@@ -683,6 +683,7 @@ onBeforeUnmount(() => {
           :cooperation-counts='cooperationCounts'
           :diagnosis-options='diagnosisOptions'
           :diagnosis-counts='diagnosisCounts'
+          :bag-adjustment-counts='bagAdjustmentCounts'
           :dimension-error='dimensionError'
           @open='editDimensionFilters'
           @reset='resetDimensionDraft'

@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue'
 import type { PromotionRange, SalesPeriod, TaobaoGalleryProduct } from '../api/taobao'
 import { taobaoPromotionMetrics, taobaoPromotionRoi, taobaoSalesMetrics } from './taobao-metrics'
 import { matchesTaobaoPromotionPlan, taobaoSelectedPlan } from './taobao-promotion-plans'
-import { adjustmentText, spuStatusValue, taobaoSortOptions, withinRange } from './taobao-filters'
+import { adjustmentText, bagAdjustmentOptions, bagAdjustmentValue, spuStatusValue, taobaoSortOptions, withinRange } from './taobao-filters'
 import { matchesYesterdayAdjustment, yesterdayDiagnosisDate } from './taobao-diagnosis-date'
 
 export type TaobaoMetricTab = 'sales' | 'crowd' | 'keyword'
@@ -18,6 +18,8 @@ export interface TaobaoDimensionFilters {
   cooperations: string[]
   diagnosisTab: 'crowd' | 'keyword'
   diagnosisStatuses: string[]
+  bagAdjustmentTab: 'crowd' | 'keyword'
+  bagAdjustments: string[]
 }
 
 export interface TaobaoGalleryState extends TaobaoDimensionFilters {
@@ -46,6 +48,7 @@ export function emptyTaobaoDimensionFilters(): TaobaoDimensionFilters {
   return {
     minSales: '', maxSales: '', minPromotion: '', maxPromotion: '',
     spuStatuses: [], cooperations: [], diagnosisTab: 'crowd', diagnosisStatuses: [],
+    bagAdjustmentTab: 'crowd', bagAdjustments: [],
   }
 }
 
@@ -100,6 +103,8 @@ export function readTaobaoGalleryState(query: LocationQuery): TaobaoGalleryState
     const values = value[key]
     if (Array.isArray(values)) state[key] = values.filter((item): item is string => typeof item === 'string')
   }
+  if (Array.isArray(value.bagAdjustments)) state.bagAdjustments = bagAdjustmentOptions
+    .filter(option => (value.bagAdjustments as unknown[]).includes(option.value)).map(option => option.value)
   for (const key of ['minSales', 'maxSales', 'minPromotion', 'maxPromotion'] as const) {
     const amount = value[key]
     if (typeof amount === 'string' && amount.trim() && Number.isFinite(Number(amount)) && Number(amount) >= 0) state[key] = amount.trim()
@@ -113,6 +118,7 @@ export function readTaobaoGalleryState(query: LocationQuery): TaobaoGalleryState
   state.planFilter = taobaoSelectedPlan(state)
   state.adPlanFilter = ''
   if (value.diagnosisTab === 'keyword') state.diagnosisTab = value.diagnosisTab
+  if (value.bagAdjustmentTab === 'keyword') state.bagAdjustmentTab = value.bagAdjustmentTab
   if (value.sortOrder === 'asc') state.sortOrder = value.sortOrder
   state.sortBy = taobaoSortOptions(state.galleryMetricTab).find((option) => option.value === value.sortBy)?.value
     ?? (state.galleryMetricTab === 'sales' ? 'sales' : 'spend')
@@ -203,7 +209,19 @@ export function matchesTaobaoOverview(product: TaobaoGalleryProduct, state: Taob
 export function matchesTaobaoDimensions(product: TaobaoGalleryProduct, state: TaobaoDimensionFilters) {
   if (state.cooperations.length && !state.cooperations.includes(product.cooperationLevel?.trim() || '__none__')) return false
   if (state.spuStatuses.length && !state.spuStatuses.includes(spuStatusValue(product.spuOperationStatus))) return false
+  if (state.bagAdjustments.length && !state.bagAdjustments.includes(bagAdjustmentValue(
+    state.bagAdjustmentTab === 'keyword' ? product.keywordBagAdjustment : product.crowdBagAdjustment,
+  ))) return false
   return !state.diagnosisStatuses.length || state.diagnosisStatuses.some((value) => matchesTaobaoAdjustment(product, state.diagnosisTab, value))
+}
+
+export function taobaoBagAdjustmentCounts(products: readonly TaobaoGalleryProduct[], channel: 'crowd' | 'keyword') {
+  const counts: Record<string, number> = Object.fromEntries(bagAdjustmentOptions.map(option => [option.value, 0]))
+  for (const product of products) {
+    const value = bagAdjustmentValue(channel === 'keyword' ? product.keywordBagAdjustment : product.crowdBagAdjustment)
+    if (value) counts[value] = (counts[value] ?? 0) + 1
+  }
+  return counts
 }
 
 export function matchesTaobaoGalleryBase(product: TaobaoGalleryProduct, state: TaobaoGalleryState, includeRanges = true) {

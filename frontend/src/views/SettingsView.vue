@@ -1,5 +1,6 @@
 <script setup lang='ts'>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { currentUser } from '../auth/session'
 import { ApiError, apiRequest, uploadFile, type ImportProgress } from '../api/client'
 import AppSelect from '../components/AppSelect.vue'
@@ -100,6 +101,60 @@ const reviewErrors = reactive<Record<string, string>>({})
 const uploadHistory = ref<UploadHistory>({ activeUploads: [] })
 const stoppingUploads = ref(false)
 const uploadActionMessage = ref('')
+interface InventoryFetchState {
+  running: boolean
+  stage: string
+  message: string
+  error: string | null
+  startedAt: string | null
+  completedAt: string | null
+  imported: { rows: number, uploadedRows: number, updatedRows: number, duplicateRows: number } | null
+  schedule: { enabled: boolean, time: string, frequency: 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'interval', weekdays: number[], monthDay: number, intervalHours: number, lastStartedDate: string | null, lastStartedAt: string | null, lastSuccessAt: string | null }
+}
+const inventoryFetchState = ref<InventoryFetchState | null>(null)
+const inventoryFetchTime = ref('08:30')
+const inventoryFetchEnabled = ref(false)
+const inventoryFetchFrequency = ref<InventoryFetchState['schedule']['frequency']>('daily')
+const inventoryFetchWeekdays = ref<number[]>([1, 2, 3, 4, 5])
+const inventoryFetchMonthDay = ref(1)
+const inventoryFetchIntervalHours = ref(4)
+const inventoryFetchFrequencyOptions = [
+  { value: 'daily', label: '每天' },
+  { value: 'weekdays', label: '工作日' },
+  { value: 'weekly', label: '每周指定日' },
+  { value: 'monthly', label: '每月指定日' },
+  { value: 'interval', label: '按小时重复' },
+]
+const inventoryFetchMonthDayOptions = Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: `${index + 1}号` }))
+const inventoryFetchIntervalOptions = Array.from({ length: 24 }, (_, index) => ({ value: String(index + 1), label: `每 ${index + 1} 小时` }))
+const inventoryFetchHourOptions = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour).padStart(2, '0'), label: String(hour).padStart(2, '0') }))
+const inventoryFetchMinuteOptions = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute).padStart(2, '0'), label: String(minute).padStart(2, '0') }))
+const inventoryFetchFrequencySelection = computed({
+  get: () => inventoryFetchFrequency.value,
+  set: (value: string) => { inventoryFetchFrequency.value = value as InventoryFetchState['schedule']['frequency']; inventoryScheduleDirty.value = true },
+})
+const inventoryFetchMonthDaySelection = computed({
+  get: () => String(inventoryFetchMonthDay.value),
+  set: (value: string) => { inventoryFetchMonthDay.value = Number(value); inventoryScheduleDirty.value = true },
+})
+const inventoryFetchIntervalSelection = computed({
+  get: () => String(inventoryFetchIntervalHours.value),
+  set: (value: string) => { inventoryFetchIntervalHours.value = Number(value); inventoryScheduleDirty.value = true },
+})
+const inventoryFetchHourSelection = computed({
+  get: () => inventoryFetchTime.value.slice(0, 2),
+  set: (value: string) => { inventoryFetchTime.value = `${value}:${inventoryFetchTime.value.slice(3, 5)}`; inventoryScheduleDirty.value = true },
+})
+const inventoryFetchMinuteSelection = computed({
+  get: () => inventoryFetchTime.value.slice(3, 5),
+  set: (value: string) => { inventoryFetchTime.value = `${inventoryFetchTime.value.slice(0, 2)}:${value}`; inventoryScheduleDirty.value = true },
+})
+const inventoryFetchSaving = ref(false)
+const inventoryFetchMessage = ref('')
+const inventoryFetchResultVisible = ref(false)
+const inventoryFetchLoadError = ref('')
+const inventoryScheduleDialogOpen = ref(false)
+let inventoryFetchPoll: ReturnType<typeof setTimeout> | undefined
 const busyReviews = reactive(new Set<string>())
 const hasUploads = computed(() => uploadItems.some((group) => group.running) || uploadHistory.value.activeUploads.length > 0 || busyReviews.size > 0)
 const isStopping = computed(() => stoppingUploads.value || uploadItems.some((group) => group.running && group.stopRequested) || uploadHistory.value.activeUploads.some((item) => item.status === 'stopping'))
@@ -186,6 +241,102 @@ async function loadUploadConfig() {
   } catch (error) {
     uploadConfigError.value = error instanceof ApiError ? error.message : '无法读取上传配置，请重试。'
   }
+}
+
+async function refreshInventoryFetchState() {
+  const state = await apiRequest<InventoryFetchState>('settings/inventory-fetch')
+  if (disposed) return
+  inventoryFetchState.value = state
+  inventoryFetchLoadError.value = ''
+  if (!inventoryScheduleDirty.value) {
+    inventoryFetchTime.value = state.schedule.time
+    inventoryFetchEnabled.value = state.schedule.enabled
+    inventoryFetchFrequency.value = state.schedule.frequency
+    inventoryFetchWeekdays.value = state.schedule.weekdays
+    inventoryFetchMonthDay.value = state.schedule.monthDay
+    inventoryFetchIntervalHours.value = state.schedule.intervalHours
+  }
+  if (inventoryFetchPoll) clearTimeout(inventoryFetchPoll)
+  if (state.running) inventoryFetchPoll = setTimeout(() => { void refreshInventoryFetchState().catch(() => {}) }, 1500)
+}
+
+const inventoryScheduleDirty = ref(false)
+const inventoryScheduleSummary = computed(() => {
+  const schedule = inventoryFetchState.value?.schedule
+  if (!schedule) return inventoryFetchLoadError.value ? '定时规则读取失败' : '正在读取已保存规则…'
+  if (!schedule.enabled) return '已保存：定时获取已关闭'
+  const time = schedule.time
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  let rule = ''
+  if (schedule.frequency === 'daily') rule = '每天 ' + time
+  else if (schedule.frequency === 'weekdays') rule = '工作日 ' + time
+  else if (schedule.frequency === 'weekly') rule = '每周' + schedule.weekdays.map(day => weekdays[day]).join('、') + ' ' + time
+  else if (schedule.frequency === 'monthly') rule = '每月' + schedule.monthDay + '号 ' + time
+  else rule = '每 ' + schedule.intervalHours + ' 小时重复'
+  return '已保存：' + rule
+})
+const inventoryScheduleButtonLabel = computed(() => inventoryFetchState.value?.schedule.enabled ? inventoryScheduleSummary.value.replace('已保存：', '') : '定时任务')
+function applySavedInventorySchedule() {
+  const schedule = inventoryFetchState.value?.schedule
+  if (!schedule) return
+  inventoryFetchTime.value = schedule.time
+  inventoryFetchEnabled.value = schedule.enabled
+  inventoryFetchFrequency.value = schedule.frequency
+  inventoryFetchWeekdays.value = [...schedule.weekdays]
+  inventoryFetchMonthDay.value = schedule.monthDay
+  inventoryFetchIntervalHours.value = schedule.intervalHours
+}
+function openInventoryScheduleDialog() {
+  if (!inventoryFetchState.value) return
+  applySavedInventorySchedule()
+  inventoryScheduleDirty.value = false
+  inventoryFetchMessage.value = ''
+  inventoryScheduleDialogOpen.value = true
+}
+function closeInventoryScheduleDialog() {
+  applySavedInventorySchedule()
+  inventoryScheduleDirty.value = false
+  inventoryScheduleDialogOpen.value = false
+}
+function toggleInventoryFetchWeekday(day: number) {
+  inventoryScheduleDirty.value = true
+  inventoryFetchWeekdays.value = inventoryFetchWeekdays.value.includes(day)
+    ? inventoryFetchWeekdays.value.filter(value => value !== day)
+    : [...inventoryFetchWeekdays.value, day].sort((a, b) => a - b)
+}
+
+async function loadInventoryFetchState() {
+  try { await refreshInventoryFetchState() }
+  catch (error) { inventoryFetchLoadError.value = error instanceof ApiError ? error.message : '无法读取商品库存获取状态。' }
+}
+
+async function startInventoryFetch() {
+  inventoryFetchResultVisible.value = true
+  inventoryFetchMessage.value = ''
+  try {
+    inventoryFetchState.value = await apiRequest<InventoryFetchState>('settings/inventory-fetch/run', { method: 'POST' })
+    void refreshInventoryFetchState().catch(() => {})
+  } catch (error) { inventoryFetchMessage.value = error instanceof ApiError ? error.message : '启动商品库存获取失败。' }
+}
+
+async function saveInventoryFetchSchedule() {
+  inventoryFetchSaving.value = true
+  inventoryFetchMessage.value = ''
+  if (inventoryFetchFrequency.value === 'weekly' && inventoryFetchWeekdays.value.length === 0) {
+    inventoryFetchMessage.value = '每周至少选择一天。'
+    inventoryFetchSaving.value = false
+    return
+  }
+  try {
+    inventoryFetchState.value = await apiRequest<InventoryFetchState>('settings/inventory-fetch/schedule', {
+      method: 'PUT', body: JSON.stringify({ enabled: inventoryFetchEnabled.value, time: inventoryFetchTime.value,
+        frequency: inventoryFetchFrequency.value, weekdays: inventoryFetchWeekdays.value,
+        monthDay: inventoryFetchMonthDay.value, intervalHours: inventoryFetchIntervalHours.value }),
+    })
+    inventoryScheduleDirty.value = false
+    inventoryScheduleDialogOpen.value = false
+  } catch (error) { inventoryFetchMessage.value = error instanceof ApiError ? error.message : '保存定时设置失败。' }
+  finally { inventoryFetchSaving.value = false }
 }
 
 function setUploadInput(kind: UploadKind, element: unknown) {
@@ -509,11 +660,18 @@ function providerName(providerId: string) {
 onMounted(() => {
   void loadPage()
   void loadUploadConfig()
+  if (canManage.value) void loadInventoryFetchState()
+})
+
+onBeforeRouteLeave(() => {
+  inventoryFetchResultVisible.value = false
+  inventoryFetchMessage.value = ''
 })
 
 onBeforeUnmount(() => {
   disposed = true
   if (uploadPoll) clearTimeout(uploadPoll)
+  if (inventoryFetchPoll) clearTimeout(inventoryFetchPoll)
   uploadControllers.forEach((controller) => controller.abort())
 })
 </script>
@@ -536,6 +694,13 @@ onBeforeUnmount(() => {
       <div v-for='item in uploadItems' :key='item.kind' class='upload-row' :aria-busy='item.running'>
         <input :ref='(element) => setUploadInput(item.kind, element)' class='upload-input' type='file' multiple accept='.csv,.xls,.xlsx' :aria-label='item.label' :disabled='!canManage || uploadMaxBytes === null || item.running || stoppingUploads' @change='selectUploadFile(item, $event)' />
         <button class='quiet-button upload-button' type='button' :disabled='!canManage || uploadMaxBytes === null || item.running || stoppingUploads' @click='uploadInputs.get(item.kind)?.click()'>{{ item.label }}</button>
+        <template v-if="item.kind === 'inventory' && canManage">
+          <div class='inventory-fetch-actions'>
+            <button class='quiet-button' type='button' :disabled='inventoryFetchState?.running || !inventoryFetchState' @click='startInventoryFetch'>{{ inventoryFetchState?.running ? '正在获取…' : '立即获取' }}</button>
+            <button class='quiet-button' type='button' :disabled='!inventoryFetchState' @click='openInventoryScheduleDialog'>{{ inventoryScheduleButtonLabel }}</button>
+          </div>
+          <span v-if="inventoryFetchResultVisible && inventoryFetchState?.stage === 'completed'" class='upload-result inventory-fetch-result' role='status'>{{ inventoryFetchState.message }}</span>
+        </template>
         <div class='upload-feedback' aria-live='polite'>
           <div v-for='task in item.tasks' :key='task.id' class='upload-file-result'>
             <template v-if='task.uploading'>
@@ -565,6 +730,21 @@ onBeforeUnmount(() => {
       <UploadDuplicateReview v-else :review='review' @confirmed='reviewConfirmed' @busy='setReviewBusy(review.id, $event)' />
     </template>
   </section>
+  <Teleport to='body'>
+    <div v-if='inventoryScheduleDialogOpen' class='schedule-backdrop' @click.self='closeInventoryScheduleDialog' @keydown.esc='closeInventoryScheduleDialog'>
+      <section class='schedule-dialog' role='dialog' aria-modal='true' aria-labelledby='inventory-schedule-title'>
+        <header class='schedule-dialog-header'><h2 id='inventory-schedule-title'>商品库存定时任务</h2><button class='icon-button' type='button' aria-label='关闭' @click='closeInventoryScheduleDialog'>×</button></header>
+        <label class='schedule-enable'><input v-model='inventoryFetchEnabled' type='checkbox' @change='inventoryScheduleDirty = true' />启用定时获取</label>
+        <div class='schedule-form-row'><label for='inventory-frequency'>执行频率</label><AppSelect id='inventory-frequency' v-model='inventoryFetchFrequencySelection' :options='inventoryFetchFrequencyOptions' aria-label='执行频率' :disabled='!inventoryFetchEnabled' :z-index='1101' /></div>
+        <div v-if="inventoryFetchFrequency === 'weekly'" class='schedule-form-row'><span>执行日期</span><div class='schedule-weekdays' aria-label='选择星期'><button v-for='(day, index) in ["日", "一", "二", "三", "四", "五", "六"]' :key='index' class='weekday-chip' :class='{ selected: inventoryFetchWeekdays.includes(index) }' type='button' :disabled='!inventoryFetchEnabled' :aria-pressed='inventoryFetchWeekdays.includes(index)' @click='toggleInventoryFetchWeekday(index)'>{{ day }}</button></div></div>
+        <div v-if="inventoryFetchFrequency === 'monthly'" class='schedule-form-row'><label for='inventory-month-day'>每月日期</label><AppSelect id='inventory-month-day' v-model='inventoryFetchMonthDaySelection' :options='inventoryFetchMonthDayOptions' aria-label='每月日期' :disabled='!inventoryFetchEnabled' :z-index='1101' /></div>
+        <div v-if="inventoryFetchFrequency === 'interval'" class='schedule-form-row'><label for='inventory-interval'>重复间隔</label><AppSelect id='inventory-interval' v-model='inventoryFetchIntervalSelection' :options='inventoryFetchIntervalOptions' aria-label='重复间隔' :disabled='!inventoryFetchEnabled' :z-index='1101' /></div>
+        <div v-if="inventoryFetchFrequency !== 'interval'" class='schedule-form-row'><span>执行时间（北京时间）</span><div class='schedule-time-fields'><AppSelect v-model='inventoryFetchHourSelection' :options='inventoryFetchHourOptions' aria-label='小时' :disabled='!inventoryFetchEnabled' :z-index='1101' /><span aria-hidden='true'>:</span><AppSelect v-model='inventoryFetchMinuteSelection' :options='inventoryFetchMinuteOptions' aria-label='分钟' :disabled='!inventoryFetchEnabled' :z-index='1101' /></div></div>
+        <p v-if='inventoryFetchMessage' class='settings-notice settings-notice-error' role='alert'>{{ inventoryFetchMessage }}</p>
+        <footer class='schedule-dialog-actions'><button class='quiet-button' type='button' :disabled='inventoryFetchSaving' @click='closeInventoryScheduleDialog'>取消</button><button class='primary-button' type='button' :disabled='inventoryFetchSaving || !inventoryFetchState' @click='saveInventoryFetchSchedule'>{{ inventoryFetchSaving ? '保存中…' : '保存设置' }}</button></footer>
+      </section>
+    </div>
+  </Teleport>
   <section class='settings-panel' aria-labelledby='agents-title'>
     <div class='settings-heading'>
       <h2 id='agents-title'>AI 智能体</h2>
@@ -679,6 +859,31 @@ onBeforeUnmount(() => {
 .upload-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .upload-input { display: none; }
 .upload-row .upload-button { flex: 0 0 144px; min-height: 34px; height: 34px; border-radius: 18px; }
+.inventory-fetch-actions { display: flex; flex: 0 0 auto; min-width: 0; align-items: center; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
+.inventory-fetch-actions .quiet-button { min-height: 32px; height: 32px; border-radius: 8px; white-space: nowrap; }
+.schedule-enable { display: flex; align-items: center; gap: 8px; color: var(--on-surface); font-size: 13.5px; }
+.schedule-enable input { width: 16px; height: 16px; accent-color: var(--primary); }
+.schedule-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(20 21 25 / 42%); }
+.schedule-dialog { display: grid; width: min(100%, 440px); gap: 18px; padding: 22px; color: var(--on-surface); background: var(--surface); border: 1px solid var(--divider); border-radius: 18px; box-shadow: 0 18px 55px rgb(20 21 25 / 20%); }
+.schedule-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.schedule-dialog-header h2 { margin: 0; font-size: 19px; }
+.schedule-form-row { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 12px; color: var(--on-surface-muted); font-size: 13px; }
+.schedule-dialog :deep(.app-select) { width: 160px; max-width: 60%; }
+.schedule-dialog :deep(.app-select__trigger) { width: 100%; min-height: 34px; border-radius: 10px; font-size: 12px; }
+.schedule-dialog :deep(.app-select__popover) { z-index: 1101; }
+.schedule-time-fields { display: flex; align-items: center; gap: 5px; }
+.schedule-time-fields :deep(.app-select) { width: 66px; flex: 0 0 66px; }
+
+.schedule-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.schedule-dialog-actions button { min-height: 34px; border-radius: 17px; }
+.schedule-time { width: 94px; height: 32px; padding: 0 6px; color: var(--on-surface); background: var(--surface); border: 1px solid var(--divider); border-radius: 8px; font: inherit; font-size: 12px; }
+.schedule-select { max-width: 125px; height: 32px; padding: 0 7px; color: var(--on-surface); background: var(--surface); border: 1px solid var(--divider); border-radius: 8px; font: inherit; font-size: 12px; }
+.schedule-day { width: 68px; }
+.schedule-hours { width: 100px; }
+.schedule-weekdays { display: inline-flex; gap: 3px; }
+.weekday-chip { width: 25px; height: 25px; padding: 0; color: var(--on-surface-muted); background: var(--surface); border: 1px solid var(--divider); border-radius: 50%; font: inherit; font-size: 11.5px; cursor: pointer; }
+.weekday-chip.selected { color: var(--primary-strong); background: var(--selected-surface); border-color: var(--primary); }
+.weekday-chip:disabled { opacity: .5; cursor: default; }
 .upload-feedback { min-width: 0; flex: 1; font-size: 12px; line-height: 1.5; color: var(--on-surface-muted); overflow-wrap: anywhere; }
 .upload-file-result + .upload-file-result { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--divider-subtle); }
 .upload-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -688,6 +893,7 @@ onBeforeUnmount(() => {
 .upload-import-progress progress { width: 100%; max-width: 240px; }
 .upload-import-progress span { font-size: 11.5px; overflow-wrap: anywhere; }
 .upload-result { color: var(--on-surface); }
+.inventory-fetch-result { font-size: 12px; }
 .upload-result-error { color: var(--error); }
 .upload-retry { margin-left: 8px; padding: 0; border: 0; background: transparent; color: var(--on-surface); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .upload-retry:disabled { opacity: .5; cursor: default; }
@@ -785,7 +991,7 @@ onBeforeUnmount(() => {
 .quiet-button:disabled,
 .icon-button:disabled {
   opacity: 0.58;
-  cursor: progress;
+  cursor: default;
 }
 
 .agent-list {

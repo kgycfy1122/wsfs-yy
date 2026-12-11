@@ -1,0 +1,11 @@
+{
+  "name": "jushuitan-inventory-export",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "export": "node 商品库存.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.58.2"
+  }
+}

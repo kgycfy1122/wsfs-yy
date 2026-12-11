@@ -20,7 +20,8 @@ const body = ts.transpileModule(dashboardSource.slice(start, end), {
 }).outputText
 const names = ['overviewProducts', 'overviewDimensionProducts', 'filteredProducts', 'summaryMetrics',
   'categoryChartPoints', 'arrivalChartPoints', 'seasonChartPoints', 'promotionPlanPoints',
-  'promotionSeasonPoints', 'salesPeriodsActive', 'awaitingLaunchDate', 'sellingCount', 'galleryBaseProducts']
+  'promotionSeasonPoints', 'salesPeriodsActive', 'awaitingLaunchDate', 'sellingCount', 'galleryBaseProducts',
+  'bagAdjustmentCounts', 'cooperationCounts', 'salesDimensionFilterCount', 'dimensionDraft']
 
 export function dashboardCalculations(products: TaobaoGalleryProduct[], patch: Partial<gallery.TaobaoGalleryState> = {}) {
   const state = reactive({ ...gallery.createTaobaoGalleryState(), ...patch })

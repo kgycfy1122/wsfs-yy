@@ -74,7 +74,7 @@ test('committed uploads warm the persisted dashboard without any page request', 
         '015_add_product_main_images_updated_at.sql', '016_add_promotion_updated_at.sql',
         '017_create_operations_main_table.sql', '018_promotion_full_row_identity.sql',
         '040_create_taobao_diagnosis_jobs.sql', '041_create_taobao_diagnosis_results.sql',
-        '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql']) {
+        '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql', '088_add_operations_product_cooperation_level.sql']) {
         await isolated.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url), 'utf8'))
       }
       await isolated.query("INSERT INTO `参谋数据` (`商品ID`,`统计日期`,`货号`,`支付金额`) VALUES ('123','2026-11-26','A',100)")
@@ -89,7 +89,7 @@ test('committed uploads warm the persisted dashboard without any page request', 
       config.database.name = schema
       const runtime = await import('../dist/taobao-cache.js?test=' + randomUUID())
       const namespace = createHash('sha256').update(JSON.stringify([config.database.host,config.database.port,schema])).digest('hex').slice(0,24)
-      key = `operations:taobao:${namespace}:dashboard:v14`
+      key = `operations:taobao:${namespace}:dashboard:v15`
       await redisClient.connect()
       stop = runtime.startTaobaoCache()
       await runtime.taobaoCache.refresh()
@@ -164,6 +164,16 @@ test('committed uploads warm the persisted dashboard without any page request', 
       assert.equal((await store.read()).data.products[0].designer, '于琪')
       await isolated.query("UPDATE `运营商品信息` SET `设计师`=NULL WHERE `商品ID`='123'")
       assert.equal((await runtime.taobaoCache.refresh()).products[0].designer, null, 'cleared owner stays empty')
+      assert.equal((await isolated.query("SHOW COLUMNS FROM `诊断数据` LIKE '合作等级'"))[0].length, 0)
+      await isolated.query("UPDATE `运营商品信息` SET `合作级别`='主推' WHERE `商品ID`='123'")
+      const cooperationChanged = await runtime.taobaoCache.refresh()
+      assert.equal(cooperationChanged.products[0].cooperationLevel, '主推', 'gallery reads maintained cooperation, not diagnosis labels')
+      assert.equal(cooperationChanged.products[0].operation.cooperationLevel, '主推')
+      assert.equal((await store.read()).data.products[0].cooperationLevel, '主推')
+      await isolated.query("UPDATE `运营商品信息` SET `合作级别`='次推' WHERE `商品ID`='123'")
+      assert.equal((await runtime.taobaoCache.refresh()).products[0].cooperationLevel, '次推', 'cooperation edits invalidate the cache')
+      await isolated.query("UPDATE `运营商品信息` SET `合作级别`=NULL WHERE `商品ID`='123'")
+      assert.equal((await runtime.taobaoCache.refresh()).products[0].cooperationLevel, null, 'empty source does not borrow diagnosis cooperation')
       await isolated.query("UPDATE `运营商品信息` SET `货号`=NULL, `图片`=NULL, `SPU运营状态`=NULL, `季节`=NULL, `淘宝类目`=NULL, `一口价`=NULL, `上新日期`=NULL WHERE `商品ID`='123'")
       const clearedMetadata = await runtime.taobaoCache.refresh()
       assert.equal(clearedMetadata.products[0].productNo, null)

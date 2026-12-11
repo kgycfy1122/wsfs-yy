@@ -25,10 +25,10 @@ test('gallery uses the information registry, matches metrics by exact ID, and ha
     created = true
     await connection.query('USE `' + schema + '`')
     for (const file of ['014_create_promotion_table.sql', '016_add_promotion_updated_at.sql',
-      '017_create_operations_main_table.sql', '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql']) {
+      '017_create_operations_main_table.sql', '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql', '088_add_operations_product_cooperation_level.sql']) {
       await connection.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url)))
     }
-    await t.test('all eight fields display without any advisor data or legacy metadata tables', async () => {
+    await t.test('all ten fields display without any advisor data or legacy metadata tables', async () => {
       await connection.query('INSERT INTO `运营商品信息` (`商品ID`,`货号`,`上新日期`,`季节`,`图片`,`淘宝类目`,`SPU运营状态`,`一口价`) VALUES ?', [[
         ['001', 'INFO-001', '2026-09-01', '冬季', 'https://example.com/first.jpg', '毛衣', '主推', 199.9],
         ['002', null, null, null, null, null, null, null],
@@ -38,13 +38,16 @@ test('gallery uses the information registry, matches metrics by exact ID, and ha
         ['007', 'INFO-001', null, null, null, null, null, null],
         ['1', 'DIFFERENT-ID', null, null, null, null, null, null],
       ]])
-      await connection.query("UPDATE `运营商品信息` SET `设计师`='于琪' WHERE `商品ID`='001'")
+      await connection.query("UPDATE `运营商品信息` SET `设计师`='于琪',`合作级别`='主推' WHERE `商品ID`='001'")
       const { source, products } = await read()
       assert.equal(source.asOf, null)
       assert.equal(products.length, 7)
       const first = products.find(product => product.id === '001')
       assert.equal(first.productNo, 'INFO-001')
       assert.equal(first.designer, '于琪')
+      assert.equal(first.cooperationLevel, '主推')
+      assert.equal(first.operation.cooperationLevel, '主推')
+      assert.equal(products.find(product => product.id === '1').cooperationLevel, null)
       assert.equal(products.find(product => product.id === '1').designer, null, 'exact ID, not style or numeric ID matching')
       assert.equal(first.arrivalDate, '2026-09-01')
       assert.equal(first.season, '冬季')

@@ -26,10 +26,10 @@ test('historical replay uses each day, authoritative metadata and independent ch
     pool = createPool({ host: config.database.host, port: config.database.port, user: config.database.user,
       password: config.database.password, database: schema, charset: 'utf8mb4' })
     for (const file of ['014_create_promotion_table.sql', '016_add_promotion_updated_at.sql',
-      '017_create_operations_main_table.sql', '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql']) {
+      '017_create_operations_main_table.sql', '085_create_operations_product_info.sql', '087_add_operations_product_designer.sql', '088_add_operations_product_cooperation_level.sql']) {
       await pool.query(await readTestMigration(new URL('../migrations/' + file, import.meta.url)))
     }
-    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) PRIMARY KEY, `合作等级` TEXT NULL)')
+    await pool.query('CREATE TABLE `诊断数据` (`商品ID` VARCHAR(128) PRIMARY KEY)')
     await pool.query(await readTestMigration(new URL('../migrations/042_add_summary_promotion_fields.sql', import.meta.url)))
     await pool.query(`ALTER TABLE \`诊断数据\` ADD \`人群入袋日期\` DATE NULL, ADD \`关键词入袋日期\` DATE NULL,
       ADD \`人群下次诊断日期\` DATE NULL, ADD \`关键词下次诊断日期\` DATE NULL,

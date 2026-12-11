@@ -51,7 +51,7 @@ async function main() {
     const present = (field: string) => rows.filter(row => row[field] != null).length
     const receipt = { ...task, sourceUnchanged, productCountUnchanged: rows.length === before.length,
       changed: Object.fromEntries(['人群诊断', '关键词诊断', '人群调整', '关键词调整', '人群钱袋调整', '关键词钱袋调整',
-        '人群计划', '关键词计划', '人群钱袋', '关键词钱袋', '合作等级', '人群入袋日期', '关键词入袋日期',
+        '人群计划', '关键词计划', '人群钱袋', '关键词钱袋', '人群入袋日期', '关键词入袋日期',
         '人群诊断日', '关键词诊断日', '人群下次诊断日期', '关键词下次诊断日期'].map(field => [field, changed(field)])),
       reports: { crowd: present('人群诊断'), keyword: present('关键词诊断') },
       examples: rows.filter(row => ['979646520398', '1087470800545'].includes(String(row['商品ID'])))

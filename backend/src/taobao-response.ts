@@ -9,6 +9,7 @@ const galleryFields = [
   'near15dPost', 'near15dHitNum', 'designer', 'rankChange', 'salesChange', 'arrivalDate',
   'imageUrl', 'fixedPrice', 'crowdPlan', 'keywordPlan', 'crowdDiagnosis', 'keywordDiagnosis',
   'crowdAdjustment', 'keywordAdjustment', 'crowdDiagnosisDate', 'keywordDiagnosisDate',
+  'crowdBagAdjustment', 'keywordBagAdjustment',
   'sales', 'promotions', 'salesPromotions', 'promotionPlans', 'dataLinked', 'refreshedAt',
 ] as const
 

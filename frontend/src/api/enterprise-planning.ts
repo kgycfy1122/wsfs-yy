@@ -22,6 +22,7 @@ export interface EnterprisePlan extends PlanInput {
   warmupDate: string | null
   categoryCount: number
   version: number
+  pinned: boolean
   createdAt: string
   updatedAt: string
 }
@@ -32,6 +33,8 @@ export interface PlanningResult {
   seasons: string[]
   categoryGroups: { label: string; categories: string[] }[]
   categoryOrder: string[]
+  launchTotalCategories: string[]
+  categoryVersion: number
   columnFills: Record<string, string>
   fillVersion: number
   fillPalette: { value: string; label: string }[]
@@ -60,5 +63,20 @@ export function savePlans(plans: (PlanInput & { id: string; version: number })[]
 export function deletePlan(plan: EnterprisePlan) {
   return apiRequest<void>('enterprise-planning/' + plan.id, {
     method: 'DELETE', body: JSON.stringify({ version: plan.version }),
+  })
+}
+export function saveCategoryColumns(categories: string[], launchTotalCategories: string[], renames: Record<string, string>, version: number) {
+  return apiRequest<Pick<PlanningResult, 'categoryOrder' | 'categoryVersion'>>('enterprise-planning/columns', {
+    method: 'PATCH', body: JSON.stringify({ categories, launchTotalCategories, renames, version }),
+  })
+}
+export function setPlanPinned(plan: EnterprisePlan, pinned: boolean) {
+  return apiRequest<{ plan: EnterprisePlan }>('enterprise-planning/' + plan.id + '/pin', {
+    method: 'PATCH', body: JSON.stringify({ version: plan.version, pinned }),
+  })
+}
+export function uploadTrendAttachment(plan: EnterprisePlan, field: 'tops' | 'bottoms' | 'outerwear', file: File) {
+  return apiRequest<{ plan: EnterprisePlan }>(`enterprise-planning/${plan.id}/attachments/${field}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name), 'X-Plan-Version': String(plan.version) }, body: file,
   })
 }

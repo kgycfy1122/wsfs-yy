@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import express from 'express'
 import { database } from '../dist/db.js'
-import { calculateLaunchTotal, categoryOrder, fillColumnKeys, fillPalette, getPlan, parseColumnFills, parsePlan, updatePlan, validDate } from '../dist/enterprise-planning.js'
+import { config } from '../dist/config.js'
+import { calculateLaunchTotal, categoryOrder, fillColumnKeys, fillPalette, getPlan, parseCategoryColumns, parseColumnFills, parsePlan, updatePlan, validDate } from '../dist/enterprise-planning.js'
 import planningRouter from '../dist/routes/enterprise-planning.js'
 
 after(async () => { await database.end() })
@@ -62,11 +65,27 @@ test('row and column fills accept only known columns and palette colors', () => 
   }
 })
 
+test('planning category columns can be renamed, reordered, and added with validation', () => {
+  const parsed = parseCategoryColumns(['T恤', '新品类'], 3, ['新品类'])
+  assert.deepEqual(parsed.categories, ['T恤', '新品类'])
+  assert.deepEqual(parsed.launchTotalCategories, ['新品类'])
+  assert.equal(parsed.version, 3)
+  assert.throws(() => parsePlan({ categoryPlans: { 新品类: '4' } }), { status: 400 })
+  assert.equal(parsePlan({ launchDate: '2026-12-08', categoryPlans: { 新品类: '4', T恤: '10' } }, parsed.categories, parsed.launchTotalCategories).launchTotal, 4)
+  assert.throws(() => parseCategoryColumns(['T恤'], 1, ['不存在']), { status: 400 })
+  for (const values of [[], [''], ['重复', '重复'], ['a'.repeat(41)], Array.from({ length: 61 }, (_, i) => `列${i}`)]) {
+    assert.throws(() => parseCategoryColumns(values, 0), { status: 400 })
+  }
+})
+
 test('planning API persists, filters, lists all records and prevents conflicting writes in temporary tables', {
   skip: process.env.RUN_MYSQL_PLANNING_TESTS !== '1',
 }, async t => {
   const connection = await database.getConnection()
   const original = { execute: database.execute, query: database.query, getConnection: database.getConnection }
+  const originalUploadDirectory = config.uploadDirectory
+  const attachmentDirectory = await mkdtemp(join(tmpdir(), 'planning-attachments-'))
+  config.uploadDirectory = attachmentDirectory
   let server
   try {
     await connection.query((await readFile(new URL('../migrations/055_create_enterprise_planning.sql', import.meta.url), 'utf8')).replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMPORARY TABLE'))
@@ -85,6 +104,9 @@ test('planning API persists, filters, lists all records and prevents conflicting
       assert.deepEqual(after.map(row => ({ ...row })), before.map(row => ({ ...row })))
       await connection.query(await readFile(new URL('../migrations/061_add_enterprise_planning_row_fill.sql', import.meta.url), 'utf8'))
       await connection.query((await readFile(new URL('../migrations/062_create_enterprise_planning_format.sql', import.meta.url), 'utf8')).replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMPORARY TABLE'))
+      for (const migration of ['090_add_enterprise_planning_columns_and_pins.sql', '091_add_enterprise_planning_total_columns.sql']) {
+        for (const statement of (await readFile(new URL('../migrations/' + migration, import.meta.url), 'utf8')).split(';').map(value => value.trim()).filter(Boolean)) await connection.query(statement)
+      }
       const legacy = await getPlan('1', connection)
       assert.equal(legacy.rowFill, null)
       for (const key of ['title', 'description', 'review']) assert.equal(key in legacy, false)
@@ -315,9 +337,49 @@ test('planning API persists, filters, lists all records and prevents conflicting
       const [after] = await connection.query('SELECT * FROM `企业规划` ORDER BY `记录ID`')
       assert.deepEqual(after, before)
     })
+    await t.test('selects persisted total columns, migrates renamed category data, and recomputes saved totals', async () => {
+      const existing = (await (await request('', 'POST', { launchDate: '2026-12-08', categoryPlans: { 连衣裙: '5', T恤: '7' } })).json()).plan
+      const categories = [...categoryOrder.filter(name => name !== '连衣裙'), '连身裙', '新品类']
+      const saved = await request('/columns', 'PATCH', { categories, launchTotalCategories: ['T恤'], renames: { 连衣裙: '连身裙' }, version: 0 })
+      assert.equal(saved.status, 200)
+      const settings = await saved.json()
+      assert.deepEqual(settings.categoryOrder, categories)
+      assert.deepEqual(settings.launchTotalCategories, ['T恤'])
+      assert.equal(settings.categoryVersion, 1)
+      const migrated = await getPlan(existing.id, connection)
+      assert.deepEqual(migrated.categoryPlans, { 连身裙: '5', T恤: '7' })
+      assert.equal(migrated.launchTotal, 7)
+      assert.equal(migrated.version, existing.version + 1)
+      assert.equal((await request('/columns', 'PATCH', { categories, launchTotalCategories: ['不存在'], renames: {}, version: 1 })).status, 400)
+    })
+    await t.test('uploads supported trend images to an authenticated field', async () => {
+      const target = (await (await request('', 'POST', { launchDate: '2026-12-08', notes: '图片附件测试' })).json()).plan
+      const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9p8AAAAASUVORK5CYII=', 'base64')
+      const upload = (content, field = 'tops', headers = {}) => fetch(`${base}/${target.id}/attachments/${field}`, {
+        method: 'POST', body: content, headers: { 'Content-Type': 'application/octet-stream', 'X-Plan-Version': String(target.version),
+          'X-File-Name': encodeURIComponent('趋势参考.png'), 'x-test-user': '1', Origin: 'http://localhost:5173', ...headers },
+      })
+      assert.equal((await upload(Buffer.from('not image'))).status, 400)
+      assert.equal((await upload(image, 'marketingFocus')).status, 400)
+      assert.equal((await upload(image, 'tops', { Origin: 'https://other.example' })).status, 403)
+      const response = await upload(image)
+      assert.equal(response.status, 201)
+      const saved = (await response.json()).plan
+      assert.match(saved.trendDemands.tops, /^\[趋势参考\]\(\/api\/enterprise-planning\/attachments\/[a-f0-9]{64}\.png\)$/)
+      assert.equal(saved.version, target.version + 1)
+      const files = await readdir(join(attachmentDirectory, '.enterprise-planning-attachments'))
+      assert.equal(files.length, 1)
+      const imageName = /\/([a-f0-9]{64}\.png)\)$/.exec(saved.trendDemands.tops)?.[1]
+      const served = await fetch(`${base}/attachments/${imageName}`, { headers: { 'x-test-user': '1' } })
+      assert.equal(served.status, 200)
+      assert.match(served.headers.get('content-type') || '', /image\/png/)
+      assert.deepEqual(Buffer.from(await served.arrayBuffer()), image)
+    })
   } finally {
     if (server) await new Promise(resolve => server.close(resolve))
     database.execute = original.execute; database.query = original.query; database.getConnection = original.getConnection
+    config.uploadDirectory = originalUploadDirectory
+    await rm(attachmentDirectory, { recursive: true, force: true })
     await connection.query('DROP TEMPORARY TABLE IF EXISTS `企业规划`')
     await connection.query('DROP TEMPORARY TABLE IF EXISTS `企业规划表格设置`')
     await connection.query('DROP TEMPORARY TABLE IF EXISTS users')

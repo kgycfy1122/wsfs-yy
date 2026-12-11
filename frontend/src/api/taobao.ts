@@ -74,6 +74,8 @@ export interface TaobaoProduct {
   keywordDiagnosis: string | null
   crowdAdjustment: string | null
   keywordAdjustment: string | null
+  crowdBagAdjustment?: string | null
+  keywordBagAdjustment?: string | null
   crowdDiagnosisDate?: string | null
   keywordDiagnosisDate?: string | null
   sales: Record<SalesPeriod, SalesMetrics>

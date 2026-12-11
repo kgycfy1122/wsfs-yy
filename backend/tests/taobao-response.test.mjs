@@ -8,7 +8,8 @@ test('dashboard representations preserve full details, project gallery fields, a
   let serializations = 0
   let dashboard = { products: [{ id: '1', name: '商品', sales: { d7: { revenue: 0 } },
     promotions: { d7: { crowd: { spend: null } } }, promotionPlans: [{ name: '原始主推', channel: 'crowd', metrics: { yesterday: { spend: 10 } } }],
-    crowdDiagnosis: '保留诊断', crowdDiagnosisDate: '2026-12-01', designer: '于琪',
+    crowdDiagnosis: '保留诊断', crowdDiagnosisDate: '2026-12-01', designer: '于琪', cooperationLevel: '主推',
+    crowdBagAdjustment: '钱袋3:新品主推', keywordBagAdjustment: null,
     businessConsult: { visitors: 100 }, diagnosis: { internal: true }, taobaoUrl: 'https://example.com' }],
     totalCount: 1, statisticsDate: '2026-12-01', toJSON() { serializations++; const { toJSON, ...data } = this; return data } }
   const send = createTaobaoResponder()
@@ -31,7 +32,10 @@ test('dashboard representations preserve full details, project gallery fields, a
     assert.equal(data.totalCount, 1)
     assert.equal(data.products[0].crowdDiagnosis, '保留诊断')
     assert.equal(data.products[0].designer, '于琪', 'gallery owner survives response projection')
+    assert.equal(data.products[0].cooperationLevel, '主推', 'gallery cooperation survives response projection')
     assert.equal(data.products[0].crowdDiagnosisDate, '2026-12-01')
+    assert.equal(data.products[0].crowdBagAdjustment, '钱袋3:新品主推')
+    assert.equal(data.products[0].keywordBagAdjustment, null)
     assert.equal(data.products[0].promotions.d7.crowd.spend, null)
     assert.equal(data.products[0].promotionPlans[0].metrics.yesterday.spend, 10)
     assert.equal('businessConsult' in data.products[0], false)

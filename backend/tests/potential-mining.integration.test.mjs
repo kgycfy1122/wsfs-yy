@@ -67,7 +67,8 @@ test('potential mining writes full recommendations only when both channels are o
       id === 'eligible5' ? '2000' : id === 'eligible4' ? '1000' : id === 'invalid-visitors' ? '0' : id === 'uv-one' ? '16000' : '5000'))
     await importOperations({ rows: [operation('eligible5', '2026-11-21', '999999', '1'), operation('eligible5', '2026-11-22', '10000', '3000'),
       operation('old-sales', '2026-11-21', '16000'), ...currentRows], skippedRows: 0 })
-    await pool.query("UPDATE `诊断数据` SET `人群计划`='1.已有人群动销', `合作等级`='保留' WHERE `商品ID`='saved-crowd'")
+    await pool.query("UPDATE `诊断数据` SET `人群计划`='1.已有人群动销' WHERE `商品ID`='saved-crowd'")
+    await pool.query("UPDATE `运营商品信息` SET `合作级别`='保留' WHERE `商品ID`='saved-crowd'")
     const before = await sources()
     await runPendingDiagnoses()
     assert.deepEqual(await sources(), before, 'diagnosis must not alter any source record')
@@ -137,7 +138,7 @@ test('potential mining writes full recommendations only when both channels are o
     const [cleared] = await pool.query('SELECT `人群钱袋调整` target,`人群诊断` report FROM `诊断数据` WHERE `商品ID`=?', ['unknown-plan'])
     assert.equal(cleared[0].target, null)
     assert.equal(cleared[0].report, null)
-    assert.equal((await pool.query("SELECT `人群钱袋` bag,`合作等级` cooperation FROM `诊断数据` WHERE `商品ID`='saved-crowd'"))[0][0].cooperation, '保留')
+    assert.equal((await pool.query("SELECT `合作级别` cooperation FROM `运营商品信息` WHERE `商品ID`='saved-crowd'"))[0][0].cooperation, '保留')
     const jobCount = (await diagnosisJobs(pool)).length, snapshot = await latest('eligible5')
     await importOperations({ rows: [operation('eligible5', '2026-11-29', '0', '100')], skippedRows: 0 })
     await runPendingDiagnoses()

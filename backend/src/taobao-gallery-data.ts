@@ -12,6 +12,7 @@ export async function loadTaobaoGalleryRows(connection: PoolConnection, requeste
     \`商品ID\` AS id, \`货号\` AS product_no, CAST(\`上新日期\` AS CHAR) AS arrival_date,
     \`季节\` AS season, \`图片\` AS image, \`淘宝类目\` AS category,
     \`SPU运营状态\` AS spu_operation_status, \`一口价\` AS price, \`设计师\` AS designer,
+    \`合作级别\` AS cooperation_level,
     NULL AS product_category
     FROM \`运营商品信息\` WHERE TRIM(\`商品ID\`) <> '' ORDER BY \`商品ID\``)
   if (!information.length) {

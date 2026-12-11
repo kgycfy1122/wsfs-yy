@@ -146,7 +146,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
       await importOperations({ rows: [operation('1', '2026-11-27')], skippedRows: 0 })
       assert.equal(await countJobs(), before)
       const old = await latest('1')
-      await isolated.query("UPDATE `诊断数据` SET `合作等级` = '主推' WHERE `商品ID` = '1'")
+      await isolated.query("UPDATE `运营商品信息` SET `合作级别` = '主推' WHERE `商品ID` = '1'")
       await assert.rejects(importOperations({ rows: [operation('3', '2026-11-28')], skippedRows: 0 }, () => { throw new Error('abort test') }), /abort test/)
       assert.equal(await countJobs(), before)
       assert.deepEqual(await latest('1'), old)
@@ -175,7 +175,7 @@ test('diagnoses run only after committed operations imports and persist data-dat
       assert.equal((await latest('1')).enteredOn, '2026-12-05')
       assert.equal((await latest('1')).diagnosedOn, '2026-12-05')
       assert.equal((await summary('1'))['人群钱袋'], '钱袋5:品类主推')
-      assert.equal((await summary('1'))['合作等级'], '主推', 'diagnosis replacement must not clear cooperation levels')
+      assert.equal((await isolated.query("SELECT `合作级别` FROM `运营商品信息` WHERE `商品ID`='1'"))[0][0]['合作级别'], '主推', 'diagnosis replacement must not clear maintained cooperation levels')
     })
 
     await t.test('worker failure preserves the completed snapshot and durable work is retried on restart', async () => {

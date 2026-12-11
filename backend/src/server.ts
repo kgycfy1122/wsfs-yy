@@ -8,17 +8,22 @@ import { startInventoryCache } from './inventory-cache.js'
 import { configureDatabasePerformance } from './database-performance.js'
 import { startTaobaoSourceEvents } from './taobao-source-events.js'
 import { closeTaobaoDashboardEvents } from './routes/taobao.js'
+import { startInventoryFetchSchedule } from './inventory-fetch.js'
+import { recoverInterruptedUploadImports } from './upload-history.js'
 
 async function start() {
   await redisClient.connect()
   await database.query('SELECT 1')
   await configureDatabasePerformance().catch((error: unknown) => console.error('Database performance settings:', error instanceof Error ? error.message : 'Unknown error'))
   await redisClient.ping()
+  const recoveredUploads = await recoverInterruptedUploadImports()
+  if (recoveredUploads) console.info(`Closed ${recoveredUploads} interrupted upload(s).`)
   const stopSourceEvents = await startTaobaoSourceEvents()
   const stopTaobaoCache = startTaobaoCache()
   // Resume durable historical jobs before processing later statistics dates.
   const stopTaobaoDiagnoses = config.taobaoDiagnosisEnabled ? startTaobaoDiagnoses() : async () => {}
   const stopInventoryCache = startInventoryCache()
+  const stopInventoryFetchSchedule = startInventoryFetchSchedule()
 
   const server = app.listen(config.apiPort, config.apiHost, () => {
     console.log(`API listening at http://${config.apiHost}:${config.apiPort}`)
@@ -32,6 +37,7 @@ async function start() {
       await stopTaobaoDiagnoses()
       await stopTaobaoCache()
       await stopInventoryCache()
+      stopInventoryFetchSchedule()
       await Promise.allSettled([database.end(), redisClient.quit()])
       process.exitCode = error ? 1 : 0
     })

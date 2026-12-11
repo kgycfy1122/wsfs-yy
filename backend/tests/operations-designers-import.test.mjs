@@ -63,8 +63,9 @@ test('designer fill is previewable, fills matched blanks only, keeps other field
   try {
     await c.query('CREATE DATABASE `' + schema + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci'); created = true
     await c.query('USE `' + schema + '`')
-    for (const name of ['085_create_operations_product_info.sql', '087_add_operations_product_designer.sql']) await c.query(await readFile(new URL('../migrations/' + name, import.meta.url), 'utf8'))
+    for (const name of ['085_create_operations_product_info.sql', '087_add_operations_product_designer.sql', '088_add_operations_product_cooperation_level.sql']) await c.query(await readFile(new URL('../migrations/' + name, import.meta.url), 'utf8'))
     await c.query('INSERT INTO `运营商品信息` (`商品ID`,`货号`,`一口价`,`设计师`) VALUES ?', [[['001', '000A', 0, null], ['1', 'SAME', 199, '原负责人'], ['2', 'EMPTY', 29, null], ['3', 'UNRELATED', 30, '不变'], ['5', 'ROLLBACK', 50, null]]])
+    await c.query("UPDATE `运营商品信息` SET `合作级别`='次推' WHERE `商品ID`='001'")
     const read = async () => (await c.query('SELECT * FROM `运营商品信息` ORDER BY `商品ID`'))[0]
     const before = await read(), source = { rows: [['001', '于琪'], ['1', '不覆盖'], ['2', null], ['999', '未登记']], readRows: 4, revision: 1, duplicates: 0 }
     const preview = await importOperationsDesigners(source, false, c)
@@ -75,6 +76,7 @@ test('designer fill is previewable, fills matched blanks only, keeps other field
     assert.equal(receipt.updatedRows, 1); assert.equal(receipt.mismatchRows, 0); assert.equal(notifications, 1)
     const after = await read()
     assert.equal(after.find(row => row['商品ID'] === '001')['设计师'], '于琪')
+    assert.equal(after.find(row => row['商品ID'] === '001')['合作级别'], '次推', 'designer fill preserves cooperation level')
     assert.equal(after.find(row => row['商品ID'] === '1')['设计师'], '原负责人')
     assert.equal(after.find(row => row['商品ID'] === '2')['设计师'], null)
     assert.deepEqual(after.map(({ 设计师, ...row }) => row), before.map(({ 设计师, ...row }) => row))

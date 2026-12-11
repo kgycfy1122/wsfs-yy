@@ -22,7 +22,7 @@ const namespace = createHash('sha256').update(JSON.stringify([
   config.database.host, config.database.port, config.database.name,
 ])).digest('hex').slice(0, 24)
 // Bump the schema suffix when the dashboard's data shape or formulas change.
-const key = `operations:taobao:${namespace}:dashboard:v14`
+const key = `operations:taobao:${namespace}:dashboard:v15`
 const publications = new EventEmitter()
 publications.setMaxListeners(0)
 let fallbackRevision = ''
@@ -76,12 +76,11 @@ async function readDashboard() {
 async function sourceVersion() {
   const [rows] = await database.query<RowDataPacket[]>(`SELECT
     (SELECT CAST(JSON_ARRAY(COUNT(*), BIT_XOR(CRC32(JSON_ARRAY(\`商品ID\`, \`货号\`, \`上新日期\`, \`季节\`,
-      \`图片\`, \`淘宝类目\`, \`SPU运营状态\`, \`一口价\`, \`设计师\`))), COALESCE(SUM(CRC32(JSON_ARRAY(\`商品ID\`, \`货号\`,
-      \`上新日期\`, \`季节\`, \`图片\`, \`淘宝类目\`, \`SPU运营状态\`, \`一口价\`, \`设计师\`))), 0)) AS CHAR)
+      \`图片\`, \`淘宝类目\`, \`SPU运营状态\`, \`一口价\`, \`设计师\`, \`合作级别\`))), COALESCE(SUM(CRC32(JSON_ARRAY(\`商品ID\`, \`货号\`,
+      \`上新日期\`, \`季节\`, \`图片\`, \`淘宝类目\`, \`SPU运营状态\`, \`一口价\`, \`设计师\`, \`合作级别\`))), 0)) AS CHAR)
       FROM \`运营商品信息\`) AS product_info_version,
     (SELECT CAST(MAX(\`更新时间\`) AS CHAR) FROM \`参谋数据\`) AS operations_version,
     (SELECT CAST(MAX(\`更新时间\`) AS CHAR) FROM \`推广数据\`) AS promotion_version,
-    (SELECT CAST(BIT_XOR(CRC32(CONCAT(\`商品ID\`, ':', COALESCE(\`合作等级\`, '')))) AS CHAR) FROM \`诊断数据\`) AS cooperation_version,
     (SELECT CAST(BIT_XOR(CRC32(JSON_ARRAY(\`商品ID\`, \`人群计划\`, \`人群钱袋\`))) AS CHAR) FROM \`诊断数据\`) AS crowd_plan_version,
     (SELECT CAST(MAX(\`诊断更新时间\`) AS CHAR) FROM \`诊断数据\`) AS diagnosis_version,
     (SELECT CAST(BIT_XOR(CRC32(JSON_ARRAY(\`商品ID\`, \`人群入袋日期\`, \`关键词入袋日期\`,

@@ -37,6 +37,20 @@ export async function getUploadHistory(owner: string) {
   }
 }
 
+export async function recoverInterruptedUploadImports() {
+  // An archived import can be reopened for review; keep it retryable if that review was interrupted.
+  const [result] = await database.execute<import('mysql2').ResultSetHeader>(`
+    UPDATE 上传导入记录
+    SET status = CASE
+        WHEN stop_requested OR status = 'stopping' OR finished_at IS NOT NULL THEN 'stopped'
+        ELSE 'failed'
+      END,
+      finished_at = CURRENT_TIMESTAMP(3)
+    WHERE status IN ('uploading', 'receiving', 'processing', 'stopping')
+  `)
+  return result.affectedRows
+}
+
 export async function createUploadImport(owner: string, kind: unknown, originalName: unknown) {
   if (!isUploadKind(kind) || typeof originalName !== 'string') throw new UploadValidationError('请选择有效的上传类型和文件。')
   validateUploadName(originalName)

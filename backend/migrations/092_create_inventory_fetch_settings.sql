@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS `商品库存获取设置` (
+  `id` TINYINT UNSIGNED NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  `run_time` TIME NOT NULL DEFAULT '08:30:00',
+  `last_started_date` DATE NULL,
+  `last_success_at` DATETIME(3) NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='聚水潭商品库存页面导出任务设置';
+
+INSERT INTO `商品库存获取设置` (`id`) VALUES (1)
+  ON DUPLICATE KEY UPDATE `id` = VALUES(`id`);
